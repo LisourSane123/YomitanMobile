@@ -89,6 +89,47 @@ class MonolingualChainTest {
     }
 
     @Test
+    fun `a season note and a haiku after 「X」に同じ still make a pointer`() {
+        assertTrue(MonolingualChain.isSpellingPointer("そうま‐とう【走馬灯】\n「回り灯籠 (どうろう) 」に同じ。《季 夏》「―月のひかりをやどしけり／万太郎」"))
+        assertTrue(MonolingualChain.isSpellingPointer("げどく‐やく【解毒薬】\n「解毒剤」に同じ。"))
+        assertTrue(MonolingualChain.isSpellingPointer("「だいにんき」、「おとなげ」の漢字表記。"))
+        assertFalse(MonolingualChain.isSpellingPointer("どろ‐ぬま【泥沼】\n① 泥深い沼。\n② 一度落ちこむと抜け出ることが困難な悪い状況。「泥沼の紛争」"))
+    }
+
+    @Test
+    fun `Pixiv articles about a character, a tag or a list of senses are off topic`() {
+        // Each one is the article a real card would have carried.
+        for (article in listOf(
+            "サムライスピリッツシリーズの登場人物。",
+            "アニメ『ドラゴンボール超』に登場するキャラクター。",
+            "主にゲーム「ファイアーエムブレム 烈火の剣」の登場人物を指す。",
+            "･･･えーと･･･「しどろもどろ」とは･･･あー･･･「妖怪ウォッチ」に登場するキャラクター（妖怪）･･･である･･･。",
+            "キャラクター名に『月』と『日』という字が入っているキャラクターたちのCP略称。",
+            "ここでは、ポケットモンスターシリーズに登場する技の一種について解説。",
+            "パカパカとは、以下を指す言葉である。",
+            "「お手付き」とは、複数の意味を持つ言葉。",
+            "複数の意味を含む言葉。",
+            "様々な意味があるが、ここではかつて存在した少女漫画雑誌に関して述べる。",
+            "白、黒、灰色のみを使って表現したイラストに付けられるタグ。",
+            "くねくねのイラストに付けられるタグ。",
+            "堂々とした立ち姿を描いたイラストに付くタグ。",
+            "主に日本の男性名およびキャラクター名として使用されている。",
+            "シラとは、ヨーロッパ圏の名である。"
+        )) assertTrue(article, MonolingualChain.isOffTopic(listOf(article)))
+        for (article in listOf(
+            "泥でできた沼のこと。転じて、あがいても抜けだせないような事態のこと。",
+            "中間の級、または『夏目友人帳』に登場する妖怪キャラクターのコンビ名。",
+            "宗教にかかわる職能の人物。ドラゴンクエストシリーズのキャラクター、または職業である「僧侶」を指して使うことが多い。",
+            "一般的に幽霊のこと。 あらゆる作品にキャラクターとして登場する。",
+            "風を吹く際の効果音、日本特有のリアクションの一つ。もしくはキャラクター名。",
+            "有用な無機化学物質を高い割合で含む岩石。「鉱石」タグには宝石やそれに準ずる美しいイラストが多い。",
+            "ここでは空想、想像の産物（フィクション）として解説。他の意味としては空中に電線等を掛ける意味がある。",
+            "髪形の一つ。本頁では女性のショートボブについて記述する。",
+            "ジンとは蒸留酒、精霊、あるいはそれらを元にしたキャラクターの名前である。"
+        )) assertFalse(article, MonolingualChain.isOffTopic(listOf(article)))
+    }
+
+    @Test
     fun `a word no dictionary has keeps English and no source`() {
         val out = run(listOf(word("犬", "いぬ", "dog")))
         assertEquals(listOf("dog"), out[0].definitions)
