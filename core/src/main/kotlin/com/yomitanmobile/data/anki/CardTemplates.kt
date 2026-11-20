@@ -281,7 +281,7 @@ object CardTemplates {
         }
         .summary-section { padding: 4px 0; }
         .summary {
-            font-size: 15px; color: #d7d7d7; text-align: left;
+            font-size: 20px; color: #d7d7d7; text-align: left;
             line-height: 1.5; white-space: pre-wrap;
         }
         .pos-line {
@@ -398,7 +398,7 @@ object CardTemplates {
         .meaning-section { padding: 6px 0; }
         .summary-section { padding: 4px 0; }
         .summary {
-            font-size: ${(prefs.meaningFontSize - 3).coerceAtLeast(12)}px;
+            font-size: ${prefs.meaningFontSize + 2}px;
             color: #d7d7d7; text-align: left;
             line-height: 1.5; white-space: pre-wrap;
         }
