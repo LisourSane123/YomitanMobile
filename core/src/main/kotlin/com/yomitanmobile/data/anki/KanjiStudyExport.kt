@@ -29,8 +29,12 @@ object KanjiStudyExport {
     /** A character in only one word has nowhere to be recognised again. */
     const val DEFAULT_MIN_WORDS = 2
 
-    /** One screen of a study session, and what Kanji Study's own splitter offers. */
-    const val DEFAULT_SET_SIZE = 20
+    /**
+     * 100 per set, the user's call (2026-12-03): twenty made 55 sets of one
+     * collection, too many to work through in Kanji Study's set list. A
+     * smaller session is still Kanji Study's own splitter away.
+     */
+    const val DEFAULT_SET_SIZE = 100
 
     const val MIME_TYPE = "text/plain"
     const val FILE_NAME = "moje-kanji.txt"

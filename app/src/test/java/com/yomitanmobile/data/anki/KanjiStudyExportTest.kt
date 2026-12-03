@@ -66,7 +66,7 @@ class KanjiStudyExportTest {
     @Test
     fun `the defaults are the ones that were reasoned about`() {
         assertEquals(2, KanjiStudyExport.DEFAULT_MIN_WORDS)
-        assertEquals(20, KanjiStudyExport.DEFAULT_SET_SIZE)
+        assertEquals(100, KanjiStudyExport.DEFAULT_SET_SIZE)
         val plan = KanjiStudyExport.plan(listOf(count("人", 2), count("食", 1)))
         assertEquals(listOf("人"), plan.kanji)
     }

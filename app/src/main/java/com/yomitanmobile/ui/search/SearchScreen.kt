@@ -469,7 +469,7 @@ private fun SearchHistorySection(
 }
 
 @Composable
-private fun MergedWordEntryRow(
+internal fun MergedWordEntryRow(
     entry: MergedWordEntry,
     highlightQuery: String,
     isEnglish: Boolean,

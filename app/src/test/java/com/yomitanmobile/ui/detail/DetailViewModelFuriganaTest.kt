@@ -102,7 +102,8 @@ class DetailViewModelFuriganaTest {
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO),
             com.yomitanmobile.data.repository.BackgroundWorkStarter {}
         ),
-        appContext = context
+        appContext = context,
+        definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context)
     )
 
     @Test

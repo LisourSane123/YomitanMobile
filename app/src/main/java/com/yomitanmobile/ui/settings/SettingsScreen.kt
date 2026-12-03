@@ -151,6 +151,9 @@ fun SettingsScreen(
     // reads definitions from, in the order they are asked.
     var cardMeaningLanguage by remember { mutableStateOf(CardMeaningLanguage.ENGLISH) }
     var monolingualDictionaries by remember { mutableStateOf(emptyList<String>()) }
+    // Where search and the word screen take their definitions from —
+    // independent of the card engine above.
+    var displaySource by remember { mutableStateOf(com.yomitanmobile.domain.model.DefinitionSource.BILINGUAL) }
     var showMonolingualPicker by remember { mutableStateOf(false) }
     val coroutineScope = rememberCoroutineScope()
     fun saveMonolingualDictionaries(names: List<String>) {
@@ -170,6 +173,9 @@ fun SettingsScreen(
         currentThemeMode = prefs[PreferenceKeys.THEME_MODE] ?: "system"
         dailyGoalCount = (prefs[PreferenceKeys.DAILY_GOAL_COUNT] ?: 0).toFloat()
         cardMeaningLanguage = CardMeaningLanguage.fromStorage(prefs[PreferenceKeys.CARD_MEANING_LANGUAGE])
+        displaySource = com.yomitanmobile.domain.model.DefinitionSource.fromStorage(
+            prefs[PreferenceKeys.DISPLAY_DEFINITION_SOURCE]
+        )
         monolingualDictionaries = MonolingualCardResolver.parseDictionaryChain(
             prefs[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY]
         )
@@ -1440,7 +1446,52 @@ fun SettingsScreen(
                                 label = { Text("JP → JP") }
                             )
                         }
-                        if (cardMeaningLanguage == CardMeaningLanguage.JAPANESE) {
+                        Spacer(modifier = Modifier.height(16.dp))
+                        Text(
+                            tr("Definicje w aplikacji", "Definitions in the app", "アプリ内の定義"),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            tr(
+                                "Skąd pochodzą definicje w wynikach wyszukiwania i na ekranie słowa — " +
+                                    "niezależnie od tego, czym są pisane fiszki. Jednojęzyczne to słowniki " +
+                                    "z listy poniżej; słowa, którego nie mają, zostaje po angielsku.",
+                                "Where search results and the word screen take their definitions from — " +
+                                    "independently of what the cards are written with. Monolingual means the " +
+                                    "dictionaries on the list below; a word they lack stays in English.",
+                                "検索結果と単語画面の定義をどの辞書から表示するか。カードの作り方とは別に選べます。単一言語は下のリストの辞書で、そこにない単語は英語のままです。"
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for (option in com.yomitanmobile.domain.model.DefinitionSource.entries) {
+                                FilterChip(
+                                    selected = displaySource == option,
+                                    onClick = {
+                                        displaySource = option
+                                        coroutineScope.launch {
+                                            context.dataStore.edit {
+                                                it[PreferenceKeys.DISPLAY_DEFINITION_SOURCE] = option.storageValue
+                                            }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            if (option == com.yomitanmobile.domain.model.DefinitionSource.BILINGUAL)
+                                                tr("Dwujęzyczne (EN)", "Bilingual (EN)", "二言語（英語）")
+                                            else tr("Jednojęzyczne (JP)", "Monolingual (JP)", "単一言語（国語辞典）")
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        if (cardMeaningLanguage == CardMeaningLanguage.JAPANESE ||
+                            displaySource == com.yomitanmobile.domain.model.DefinitionSource.MONOLINGUAL
+                        ) {
                             Spacer(modifier = Modifier.height(12.dp))
                             Text(
                                 tr(

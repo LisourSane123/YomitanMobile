@@ -112,7 +112,8 @@ class DetailViewModel @Inject constructor(
     private val frequencySettings: FrequencySettings,
     private val frequencyDao: FrequencyDao,
     private val frequencyRecomputer: FrequencyRecomputer,
-    @ApplicationContext private val appContext: Context
+    @ApplicationContext private val appContext: Context,
+    private val definitionDisplay: com.yomitanmobile.data.settings.DefinitionDisplaySettings
 ) : ViewModel() {
 
     /**
@@ -239,11 +240,27 @@ class DetailViewModel @Inject constructor(
                     repository.getEntriesByReading(normalizedReading)
                 }.getOrDefault(emptyList())
 
-                val mergeInput = (relatedEntries + baseWord)
+                // A 国語辞典 often files the word with a reading written
+                // differently or not at all, so the by-reading query above
+                // misses it; when definitions are to come from those
+                // dictionaries, ask them by written form too.
+                val display = runCatching { definitionDisplay.current() }.getOrNull()
+                val monolingualEntries =
+                    if (display?.source == com.yomitanmobile.domain.model.DefinitionSource.MONOLINGUAL) {
+                        display.monolingual.flatMap { name ->
+                            runCatching {
+                                repository.getEntriesForExpressionsFromDictionary(listOf(baseWord.expression), name)
+                            }.getOrDefault(emptyList())
+                        }
+                    } else emptyList()
+
+                val mergeInput = (relatedEntries + baseWord + monolingualEntries)
                     .distinctBy { it.id }
                     .ifEmpty { listOf(baseWord) }
+                val shown = if (display == null) mergeInput else
+                    com.yomitanmobile.domain.usecase.DefinitionDisplay.select(mergeInput, display.source, display.monolingual)
 
-                val merged = MergedWordEntry.mergeEntries(mergeInput)
+                val merged = MergedWordEntry.mergeEntries(shown)
                 val picked = merged.firstOrNull { entryId in it.entryIds }
                     ?: merged.firstOrNull { it.primaryId == entryId }
                     ?: merged.firstOrNull()

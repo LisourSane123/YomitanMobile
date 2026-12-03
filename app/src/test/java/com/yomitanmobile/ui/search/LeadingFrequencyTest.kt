@@ -111,7 +111,8 @@ class LeadingFrequencyTest {
             frequencyDao = db.frequencyDao(),
             frequencySettings = FrequencySettings(context),
             appContext = context,
-            languageSettings = LanguageSettings(context)
+            languageSettings = LanguageSettings(context),
+            definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context)
         )
     }
 

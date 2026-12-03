@@ -77,7 +77,8 @@ class SearchViewModel @Inject constructor(
     private val frequencyDao: com.yomitanmobile.data.local.dao.FrequencyDao,
     private val frequencySettings: com.yomitanmobile.data.settings.FrequencySettings,
     @ApplicationContext private val appContext: Context,
-    languageSettings: com.yomitanmobile.data.settings.LanguageSettings
+    languageSettings: com.yomitanmobile.data.settings.LanguageSettings,
+    private val definitionDisplay: com.yomitanmobile.data.settings.DefinitionDisplaySettings
 ) : ViewModel() {
 
     /**
@@ -344,7 +345,7 @@ class SearchViewModel @Inject constructor(
                     }
                     .map { results ->
                         _isSearching.value = false
-                        val merged = MergedWordEntry.mergeEntries(results)
+                        val merged = MergedWordEntry.mergeEntries(definitionDisplay.select(results))
                         val romajiCandidate =
                             if (!appLanguage.hasJapaneseFeatures) null
                             else romajiQueryToHiragana(q)

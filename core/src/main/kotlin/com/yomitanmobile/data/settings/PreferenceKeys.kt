@@ -87,6 +87,10 @@ object PreferenceKeys {
     // One dictionary name per line, asked in that order; a value from before
     // the list existed is a single name and reads as a list of one.
     val CARD_MONOLINGUAL_DICTIONARY = stringPreferencesKey("card_monolingual_dictionary")
+    // Which dictionaries search and the word screen SHOW definitions from
+    // (DefinitionSource): "bilingual" (default) or "monolingual" — the
+    // dictionaries on CARD_MONOLINGUAL_DICTIONARY. Independent of the card.
+    val DISPLAY_DEFINITION_SOURCE = stringPreferencesKey("display_definition_source")
     
     // Daily goal
     val DAILY_GOAL_COUNT = intPreferencesKey("daily_goal_count") // 0 = disabled

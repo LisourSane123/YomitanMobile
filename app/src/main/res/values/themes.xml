@@ -1,4 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <style name="Theme.YomitanMobile" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <!-- The text-selection panel (LookupActivity): drawn over the app the
+         word was selected in, so the window itself is see-through. -->
+    <style name="Theme.YomitanMobile.Lookup" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
 </resources>

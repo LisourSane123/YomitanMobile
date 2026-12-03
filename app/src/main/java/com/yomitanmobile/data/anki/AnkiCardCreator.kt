@@ -246,34 +246,21 @@ class AnkiCardCreator(
             .toList()
 
         if (compatibleCandidates.isNotEmpty()) {
+            // An existing note type is exported to AS IT IS: adding a card
+            // never rewrites its CSS or templates. It used to, on every export,
+            // and the note type is shared — the desktop Kindle program writes
+            // to it too. A phone running an older build put its older styling
+            // back over the desktop's (the Summary shrank again after one
+            // phone card), and even two current builds disagree whenever their
+            // card-style settings do. Styling an existing type is now only
+            // ever done on request: "Odśwież wygląd" ([restyleModel]).
+            //
             // A model whose templates already say what this export would say
-            // needs no write at all — and on an AnkiDroid that refuses
-            // template writes, it is the only model that renders correctly.
-            // Looking for it first is what stops a refused write from minting
-            // another note type: one user's collection had 1 113 of them,
-            // 1 029 holding a single note.
-            val ready = compatibleCandidates.firstOrNull { modelId ->
+            // still goes first, so a collection holding strays exports to the
+            // one that renders like the current design.
+            return compatibleCandidates.firstOrNull { modelId ->
                 templatesMatch(modelId, CARD_FRONT_TEMPLATE, backTemplate)
-            }
-            if (ready != null) {
-                updateModelCss(ready, css)
-                return ready
-            }
-            val modelId = compatibleCandidates.first()
-            updateModelCss(modelId, css)
-            // Push the current front/back templates so layout changes
-            // (re-orderable sections, AI summary slot, etc.) propagate to
-            // existing v8 cards.
-            if (!updateModelTemplates(modelId, CARD_FRONT_TEMPLATE, backTemplate)) {
-                // The write was refused. Keep exporting to this model: its
-                // cards render with the previous layout, which is a far
-                // smaller problem than a new note type per export.
-                android.util.Log.w(
-                    "AnkiCardCreator",
-                    "Template update refused for model=$modelId; exporting to it anyway"
-                )
-            }
-            return modelId
+            } ?: compatibleCandidates.first()
         }
 
         return createCompatibleModel(css, backTemplate)
