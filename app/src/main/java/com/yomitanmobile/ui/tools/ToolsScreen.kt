@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,7 +52,8 @@ fun ToolsScreen(
     onNavigateToDictionaries: () -> Unit,
     onNavigateToDownload: () -> Unit,
     onNavigateToFavorites: () -> Unit,
-    onNavigateToKanji: () -> Unit
+    onNavigateToKanji: () -> Unit,
+    onNavigateToConvertDeck: () -> Unit = {}
 ) {
     Scaffold(
         topBar = { TopAppBar(title = { Text(tr("Narzędzia", "Tools", "ツール")) }) }
@@ -94,6 +96,14 @@ fun ToolsScreen(
                     "Czyta twoją kolekcję, żeby nie tworzyć fiszek, które już masz.",
                     "Reads your collection so no card is made twice.", "コレクションを読み取り、同じカードを二度作らないようにします。"),
                 onClick = onNavigateToAnkiScan
+            )
+            if (studyLanguage.hasJapaneseFeatures) ToolCard(
+                icon = Icons.Default.Sync,
+                title = tr("Konwersja fiszek z innej talii", "Convert cards from another deck", "別のデッキのカードを変換"),
+                subtitle = tr(
+                    "Fiszki z wtyczki Yomitan lub Kanji Study w formacie tej aplikacji.",
+                    "Cards from the Yomitan add-on or Kanji Study, in this app's format.", "YomitanアドオンやKanji Studyのカードをこのアプリの形式に。"),
+                onClick = onNavigateToConvertDeck
             )
 
             Spacer(Modifier.height(20.dp))

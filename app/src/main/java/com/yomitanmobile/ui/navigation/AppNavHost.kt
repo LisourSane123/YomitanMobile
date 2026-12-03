@@ -67,8 +67,13 @@ fun AppNavHost(
                 onNavigateToDictionaries = { navController.navigate(Screen.Dictionaries.route) },
                 onNavigateToDownload = { navController.navigate(Screen.DictionaryDownload.route) },
                 onNavigateToFavorites = { navController.navigate(Screen.Favorites.route) },
-                onNavigateToKanji = { navController.navigate(Screen.Kanji.route) }
+                onNavigateToKanji = { navController.navigate(Screen.Kanji.route) },
+                onNavigateToConvertDeck = { navController.navigate(Screen.ConvertDeck.route) }
             )
+        }
+
+        composable(Screen.ConvertDeck.route) {
+            com.yomitanmobile.ui.convert.ConvertDeckScreen(onNavigateBack = { navController.popBackStack() })
         }
 
         composable(Screen.Search.route) {

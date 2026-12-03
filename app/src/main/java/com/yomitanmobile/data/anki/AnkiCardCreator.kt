@@ -918,6 +918,78 @@ class AnkiCardCreator(
         false
     }
 
+    /** One note of any type, its fields by name — what [ForeignNoteConverter] reads. */
+    data class CollectionNote(val id: Long, val modelName: String, val fields: Map<String, String>)
+
+    /**
+     * The notes matching an Anki search, with their fields named. Null when
+     * the provider refused the search or cannot be read.
+     */
+    suspend fun notesMatching(search: String): List<CollectionNote>? = withContext(Dispatchers.IO) {
+        try {
+            val modelNames = ankiApi.modelList.orEmpty()
+            val fieldNames = HashMap<Long, List<String>>()
+            val out = ArrayList<CollectionNote>()
+            context.contentResolver.query(
+                com.ichi2.anki.FlashCardsContract.Note.CONTENT_URI,
+                arrayOf(
+                    com.ichi2.anki.FlashCardsContract.Note._ID,
+                    com.ichi2.anki.FlashCardsContract.Note.MID,
+                    com.ichi2.anki.FlashCardsContract.Note.FLDS
+                ),
+                search, null, null
+            )?.use { c ->
+                val idIndex = c.getColumnIndex(com.ichi2.anki.FlashCardsContract.Note._ID)
+                val midIndex = c.getColumnIndex(com.ichi2.anki.FlashCardsContract.Note.MID)
+                val fldsIndex = c.getColumnIndex(com.ichi2.anki.FlashCardsContract.Note.FLDS)
+                if (idIndex < 0 || midIndex < 0 || fldsIndex < 0) return@withContext null
+                while (c.moveToNext()) {
+                    val mid = c.getLong(midIndex)
+                    val names = fieldNames.getOrPut(mid) { fieldNamesOf(mid) }
+                    // FLDS is the fields joined by the unit separator (0x1f), in order.
+                    val values = c.getString(fldsIndex).orEmpty().split('\u001f')
+                    out += CollectionNote(
+                        c.getLong(idIndex),
+                        modelNames[mid].orEmpty(),
+                        names.indices.associate { names[it] to values.getOrElse(it) { "" } }
+                    )
+                }
+            } ?: return@withContext null
+            out
+        } catch (e: Exception) {
+            android.util.Log.w("AnkiCardCreator", "notesMatching failed", e)
+            null
+        }
+    }
+
+    /**
+     * Deletes one note and its cards. AnkiDroid's provider accepts a delete on
+     * a note's URI; AddContentApi has no call for it. False when refused.
+     */
+    suspend fun deleteNote(noteId: Long): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val uri = Uri.withAppendedPath(com.ichi2.anki.FlashCardsContract.Note.CONTENT_URI, noteId.toString())
+            context.contentResolver.delete(uri, null, null) > 0
+        } catch (e: Exception) {
+            android.util.Log.w("AnkiCardCreator", "deleteNote refused for $noteId", e)
+            false
+        }
+    }
+
+    /** Adds tags to one note, keeping the ones it has. False when refused. */
+    suspend fun addTagsToNote(noteId: Long, tags: Set<String>): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val current = ankiApi.getNote(noteId)?.tags.orEmpty()
+            ankiApi.updateNoteTags(noteId, (current + tags).toSet())
+        } catch (e: Exception) {
+            android.util.Log.w("AnkiCardCreator", "addTagsToNote refused for $noteId", e)
+            false
+        }
+    }
+
+    /** The current profile's note type name: what "a note of ours" means in a search. */
+    fun ourModelName(): String = profile.modelName
+
     /** The note type a package written now would carry. */
     fun packageProfile(): com.yomitanmobile.domain.model.CardProfile = profile
 

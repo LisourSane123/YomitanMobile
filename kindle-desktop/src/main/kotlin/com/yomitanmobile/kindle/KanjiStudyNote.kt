@@ -25,18 +25,8 @@ object KanjiStudyNote {
         return Word(expression, rubyReading(firstRuby).ifEmpty { expression }, spellings.drop(1))
     }
 
-    /** `落[お]ち 着[つ]き` → おちつき: each ruby group's reading, the kana between kept, spaces gone. */
-    fun rubyReading(ruby: String): String {
-        val withoutAccents = ruby.replace(Regex("<small>.*?</small>", RegexOption.IGNORE_CASE), "")
-        return stripTags(withoutAccents)
-            .replace(Regex("""\S+?\[([^\]]*)]""")) { m ->
-                // Kana written before the kanji in the same block stays: お茶[ちゃ] → おちゃ.
-                val base = m.value.substringBefore('[')
-                base.takeWhile { isKana(it) } + m.groupValues[1]
-            }
-            .replace(Regex("\\s+"), "")
-    }
+    /** `落[お]ち 着[つ]き` → おちつき; the rule is [ForeignNoteFields.reading], shared with the phone. */
+    fun rubyReading(ruby: String): String = com.yomitanmobile.data.anki.ForeignNoteFields.reading(ruby)
 
-    private fun isKana(c: Char) = c in '぀'..'ヿ'
     private fun stripTags(html: String) = html.replace(Regex("<[^>]+>"), "").replace("&nbsp;", " ").trim()
 }
