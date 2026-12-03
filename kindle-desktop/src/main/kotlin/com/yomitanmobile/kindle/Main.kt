@@ -23,6 +23,7 @@ private const val USAGE = """kindle-sync — Kindle Vocabulary Builder → Anki
   --pixiv-summary         fill empty Summary fields with Pixiv's summary of the word (with --dry-run: report only)
   --scope SEARCH          with --convert-jj / --pixiv-summary: only notes matching this Anki search, e.g. "tag:from_kindle added:4"
   --exclude WORD          with --refresh-cards / --convert-jj / --pixiv-summary: leave this note alone (repeatable)
+  --convert-kanji-study   move Kanji Study's notes onto this app's note type, scheduling kept (with --dry-run: report only)
   --restyle               rewrite the note type's CSS and templates (with --dry-run: files only)
   --install-native-audio  download Kanji alive's native-speaker recordings (~74 MB)
   --check-duplicates Q    which notes matching Anki search Q hold a word another note holds
@@ -66,7 +67,7 @@ private fun commandLine(config: Config, args: List<String>): Int {
             "--vocab" -> options = options.copy(vocab = File(value()))
             "--no-sync" -> options = options.copy(sync = false)
             "--quiet" -> quiet = true
-            "--pull-settings", "--refresh-audio", "--refresh-cards", "--convert-jj", "--pixiv-summary", "--restyle", "--install-native-audio" -> command = a.removePrefix("--")
+            "--pull-settings", "--refresh-audio", "--refresh-cards", "--convert-jj", "--pixiv-summary", "--convert-kanji-study", "--restyle", "--install-native-audio" -> command = a.removePrefix("--")
             "--check-duplicates" -> { command = "check-duplicates"; query = value() }
             "--exclude" -> excluded += value()
             "--scope" -> scope = value()
@@ -104,6 +105,7 @@ private fun commandLine(config: Config, args: List<String>): Int {
                 "refresh-cards" -> maintenance.refreshCards(options.dryRun, excluded)
                 "convert-jj" -> maintenance.convertToJapanese(options.dryRun, excluded, scope)
                 "pixiv-summary" -> maintenance.fillSummaries(options.dryRun, excluded, scope)
+                "convert-kanji-study" -> maintenance.convertKanjiStudy(options.dryRun, excluded)
                 "restyle" -> maintenance.restyle(options.dryRun)
                 "install-native-audio" -> maintenance.installNativeAudio()
                 "check-duplicates" -> maintenance.checkDuplicates(query)

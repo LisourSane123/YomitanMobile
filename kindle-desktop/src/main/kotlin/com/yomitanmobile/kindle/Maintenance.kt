@@ -490,6 +490,191 @@ class Maintenance(private val config: Config, private val out: Reporter) {
      * phone's style. Notes are not touched; a template change is not a schema
      * change, so a normal sync carries it. Then AutoReorder's pass.
      */
+    /**
+     * Moves the notes Kanji Study exported (`Kanji Study Word Model v3`) onto
+     * this app's note type, IN PLACE: AnkiConnect's `updateNoteModel` changes
+     * the note's type and fields, and the card — one template on both sides,
+     * ord 0 — keeps its id, deck and review history. That is only safe while
+     * every card of the source type has ord 0, which is checked first.
+     *
+     * The fields are what a new card gets today, built from the dictionary:
+     * reading, pitch, frequency, kanji, audio. The meaning follows the user's
+     * rule (2026-12-03): a card still NEW gets the JP-JP chain's definition,
+     * the J-J tag where it came from there, and Pixiv's summary; a card
+     * already studied keeps an English meaning (Jitendex's), since it was
+     * learnt in English. A word the dictionary does not have, or one another
+     * note of ours already holds, is left on Kanji Study's type and reported.
+     * Tags are kept, `yomitan-mobile` and `kanji_study` added. A dry run writes
+     * kanji-study.tsv and kanji-study-preview.json and touches nothing.
+     */
+    suspend fun convertKanjiStudy(dryRun: Boolean, excluded: Set<String>): Outcome {
+        start()
+        config.problems().firstOrNull()?.let { return Outcome(true, it) }
+        val models = (anki.call("modelNames") as JSONArray).let { a -> (0 until a.length()).map { a.getString(it) } }
+            .filter { it.startsWith(KanjiStudyNote.MODEL_PREFIX) }
+        if (models.isEmpty()) return Outcome(false, tr("Brak notatek Kanji Study w Anki.", "No Kanji Study notes in Anki.", "AnkiにKanji Studyのノートがありません。"))
+        if (config.syncAnkiWeb && !dryRun) anki.sync()
+
+        val typeQuery = models.joinToString(" OR ") { "\"note:$it\"" }
+        fun findNotes(q: String) = (anki.call("findNotes", JSONObject().put("query", q)) as JSONArray).let { a -> (0 until a.length()).map { a.getLong(it) } }
+        fun findCards(q: String) = (anki.call("findCards", JSONObject().put("query", q)) as JSONArray).let { a -> (0 until a.length()).map { a.getLong(it) } }
+        val noteIds = findNotes("($typeQuery)")
+        val newNotes = findNotes("($typeQuery) is:new").toSet()
+
+        // Scheduling snapshot: what must be identical after the move.
+        val cardsBefore = scheduleOf(findCards("($typeQuery)"))
+        if (cardsBefore.values.any { !it.startsWith("ord=0;") }) {
+            return Outcome(true, tr(
+                "Nie wykonano: typ Kanji Study ma więcej niż jeden szablon karty — przeniesienie zgubiłoby historię.",
+                "Not done: the Kanji Study type has more than one card template — moving would lose history.",
+                "未完了: Kanji Studyのノートタイプに複数のカードテンプレートがあり、移すと履歴が失われます。"))
+        }
+
+        data class Source(val id: Long, val word: KanjiStudyNote.Word?, val tags: List<String>, val isNew: Boolean)
+        val sources = noteIds.chunked(500).flatMap { chunk ->
+            val infos = anki.call("notesInfo", JSONObject().put("notes", JSONArray(chunk))) as JSONArray
+            (0 until infos.length()).map { i ->
+                val info = infos.getJSONObject(i)
+                val f = info.getJSONObject("fields")
+                fun field(name: String) = f.optJSONObject(name)?.optString("value").orEmpty()
+                val tags = info.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getString(it) } }.orEmpty()
+                val id = info.getLong("noteId")
+                Source(id, KanjiStudyNote.parse(field("Entry"), field("EntryFurigana")), tags, id in newNotes)
+            }
+        }
+        log("kanji-study: ${sources.size} notes on ${models.joinToString()}, ${sources.count { it.isNew }} new")
+
+        val parser = YomitanDictionaryParser()
+        val dictionary = Dictionary.load(parser, config)
+        val words = sources.flatMap { s -> s.word?.let { listOf(it.expression) + it.otherSpellings }.orEmpty() }.toSet()
+        val entries = dictionary.collect(words, sources.mapNotNull { it.word?.reading }.toSet()).groupBy { it.expression to it.reading }
+
+        data class Plan(val s: Source, val status: String, val entry: MergedWordEntry? = null)
+        val plans = sources.map { s ->
+            val w = s.word ?: return@map Plan(s, "UNREADABLE")
+            if (w.expression in excluded) return@map Plan(s, "EXCLUDED")
+            // Kanji Study fronts a usually-kana word in kana (しゃべる, 喋る);
+            // Jitendex files it under the kanji, so the other spellings are
+            // asked too, with the same reading.
+            val spellings = listOf(w.expression) + w.otherSpellings
+            val found = spellings.firstNotNullOfOrNull { entries[it to w.reading] }
+                ?: entries.filterKeys { it.first == w.expression }.values.flatten().takeIf { it.isNotEmpty() }
+                ?: return@map Plan(s, "NOT_IN_DICTIONARY")
+            val merged = MergedWordEntry.mergeEntries(found).first()
+            // Another note of ours with the word: moving this one would make a pair.
+            val ours = findNotes("\"note:${profile.modelName}\" \"Front:${merged.primaryExpression}\"")
+            if (ours.isNotEmpty()) return@map Plan(s, "ALREADY_A_YOMITAN_NOTE", merged)
+            Plan(s, "CONVERT", merged)
+        }
+        val toConvert = plans.filter { it.status == "CONVERT" }
+        log("kanji-study: ${plans.groupingBy { it.status }.eachCount()}")
+
+        // Meanings: the JP-JP chain for new cards only, Pixiv's summary beside it.
+        val chain = monolingualChain(parser, config, ::log)
+        val encyclopedias = chain.filter { it.isEncyclopedia }
+        val fresh = toConvert.filter { it.s.isNew }
+        val japanese = if (chain.isEmpty() || fresh.isEmpty()) emptyMap() else fresh.map { it.s.id }.zip(MonolingualChain.apply(
+            fresh.map { it.entry!!.toWordEntry() },
+            chain.map { it.title },
+            lookup = { title, expressions -> chain.first { it.title == title }.lookup(expressions) },
+            onFailure = { title, error -> log("monolingual: $title failed (${error.message}), next one asked") }
+        )).toMap()
+        val summaryIds = fresh.filter { p -> encyclopedias.none { it.title == japanese[p.s.id]?.meaningSource } }
+        val summaries = if (encyclopedias.isEmpty() || summaryIds.isEmpty()) emptyMap() else summaryIds.map { it.s.id }.zip(MonolingualChain.summaries(
+            summaryIds.map { japanese[it.s.id] ?: it.entry!!.toWordEntry() },
+            encyclopedias.map { it.title },
+            lookup = { title, expressions -> encyclopedias.first { it.title == title }.lookup(expressions) },
+            onFailure = { title, error -> log("summary: $title failed (${error.message})") }
+        )).toMap().filterValues { it.isNotEmpty() }
+
+        val style = phoneStyle(config, anki, ::log).copy(showFrontContextSentence = false)
+        val builder = CardBuilder(profile, config.englishLabels)
+        val kanji = Dictionary.loadKanji(parser, config.kanji, words.flatMapTo(HashSet()) { w -> w.filter(JapaneseTokenizer::isKanji).map(Char::toString) })
+        val audio = if (dryRun || toConvert.isEmpty()) emptyMap() else AudioMaker(config, ::log).use { maker ->
+            maker.speak(toConvert.map { Spoken(it.entry!!.primaryExpression, it.entry.reading, it.entry.pitchAccent) }, outDir)
+        }
+
+        data class Write(val p: Plan, val fields: Map<String, String>, val tags: List<String>, val meaningSource: String)
+        val writes = toConvert.map { p ->
+            val e = p.entry!!
+            val word = japanese[p.s.id] ?: e.toWordEntry()
+            val kanjiData = e.primaryExpression.filter(JapaneseTokenizer::isKanji).map(Char::toString).distinct().mapNotNull { kanji[it] }
+            val font = style.randomFonts.takeIf { style.randomFontsEnabled && it.isNotEmpty() }?.random()
+            val fields = profile.fieldNames.zip(builder.buildFields(word, style, kanjiData, randomFont = font, summary = summaries[p.s.id].orEmpty())).toMap().toMutableMap()
+            audio[e.primaryExpression to e.reading]?.let { fields["Audio"] = "[sound:${it.name}]" }
+            val tags = (p.s.tags + listOf("yomitan-mobile", KanjiStudyNote.TAG) +
+                listOfNotNull(SyncJob.J_J_TAG.takeIf { word.meaningSource.isNotEmpty() })).distinct()
+            Write(p, fields, tags, word.meaningSource)
+        }
+
+        val report = File(outDir, "kanji-study.tsv")
+        report.writeText(buildString {
+            appendLine("note\tstatus\tcard\tword\treading\tmeaning from\tsummary")
+            for (p in plans) {
+                val w = writes.firstOrNull { it.p === p }
+                appendLine("${p.s.id}\t${p.status}\t${if (p.s.isNew) "new" else "studied"}\t${p.s.word?.expression.orEmpty()}\t${p.entry?.reading ?: p.s.word?.reading.orEmpty()}\t" +
+                    "${w?.meaningSource?.ifEmpty { "EN" }.orEmpty()}\t${if (summaries.containsKey(p.s.id)) "yes" else ""}")
+            }
+        })
+        File(outDir, "kanji-study-preview.json").writeText(JSONArray().apply {
+            for (w in writes) put(JSONObject().put("note", w.p.s.id).put("tags", JSONArray(w.tags)).put("fields", JSONObject(w.fields)))
+        }.toString(2))
+        val skipped = plans.size - writes.size
+        if (dryRun) {
+            return Outcome(false, tr(
+                "Podgląd: ${writes.size} z ${plans.size} notatek Kanji Study do przeniesienia ($skipped pominiętych; JP-JP: ${writes.count { it.meaningSource.isNotEmpty() }}). Raport: ${report.path}",
+                "Preview: ${writes.size} of ${plans.size} Kanji Study notes to move ($skipped skipped; JP-JP: ${writes.count { it.meaningSource.isNotEmpty() }}). Report: ${report.path}",
+                "プレビュー: Kanji Studyのノート${plans.size}件のうち${writes.size}件を移します（スキップ${skipped}件、国語辞典: ${writes.count { it.meaningSource.isNotEmpty() }}件）。レポート: ${report.path}"))
+        }
+
+        audio.values.forEach { anki.storeMedia(it) }
+        var moved = 0
+        for (chunk in writes.chunked(100)) {
+            val actions = JSONArray()
+            for (w in chunk) actions.put(JSONObject().put("action", "updateNoteModel").put("params", JSONObject().put("note",
+                JSONObject().put("id", w.p.s.id).put("modelName", profile.modelName).put("fields", JSONObject(w.fields)).put("tags", JSONArray(w.tags)))))
+            val results = anki.call("multi", JSONObject().put("actions", actions)) as JSONArray
+            for (i in 0 until results.length()) {
+                val error = (results.opt(i) as? JSONObject)?.opt("error")
+                if (error == null || error == JSONObject.NULL) moved++ else log("not moved: ${chunk[i].p.s.word?.expression} — $error")
+            }
+        }
+
+        // Verify: each note on our type with the fields meant, and every card's
+        // scheduling exactly as it was.
+        var verified = 0
+        for (chunk in writes.chunked(500)) {
+            val infos = anki.call("notesInfo", JSONObject().put("notes", JSONArray(chunk.map { it.p.s.id }))) as JSONArray
+            for (i in 0 until infos.length()) {
+                val info = infos.getJSONObject(i)
+                val w = chunk[i]
+                val f = info.getJSONObject("fields")
+                if (info.optString("modelName") == profile.modelName && w.fields.all { (k, v) -> f.optJSONObject(k)?.optString("value") == v }) verified++
+                else log("verify failed: ${w.p.s.word?.expression}")
+            }
+        }
+        val cardsAfter = scheduleOf(cardsBefore.keys.toList())
+        val changed = cardsBefore.filter { (id, before) -> cardsAfter[id] != before }.keys
+        changed.take(5).forEach { log("scheduling changed: card $it ${cardsBefore[it]} → ${cardsAfter[it]}") }
+        log("kanji-study: moved $moved of ${writes.size}, verified $verified, scheduling changed on ${changed.size} of ${cardsBefore.size} cards")
+        val syncedAfter = !config.syncAnkiWeb || moved == 0 || sync()
+        return Outcome(moved < writes.size || verified < moved || changed.isNotEmpty(), tr(
+            "Wykonano: przeniesiono $moved z ${writes.size} notatek Kanji Study (sprawdzone: $verified; harmonogram zmieniony na ${changed.size} kartach). Pominięto $skipped — raport: ${report.path}",
+            "Done: moved $moved of ${writes.size} Kanji Study notes (verified: $verified; scheduling changed on ${changed.size} cards). Skipped $skipped — report: ${report.path}",
+            "完了: Kanji Studyのノート${writes.size}件のうち${moved}件を移しました（確認済み: ${verified}、スケジュールが変わったカード: ${changed.size}枚）。スキップ${skipped}件 — レポート: ${report.path}"
+        ) + if (syncedAfter) "" else syncWarning)
+    }
+
+    /** Card id → its scheduling and deck as one comparable string. */
+    private fun scheduleOf(cards: List<Long>): Map<Long, String> = cards.chunked(500).flatMap { chunk ->
+        val infos = anki.call("cardsInfo", JSONObject().put("cards", JSONArray(chunk))) as JSONArray
+        (0 until infos.length()).map { i ->
+            val c = infos.getJSONObject(i)
+            c.getLong("cardId") to "ord=${c.optInt("ord")};deck=${c.optString("deckName")};type=${c.optInt("type")};queue=${c.optInt("queue")};" +
+                "due=${c.optLong("due")};ivl=${c.optInt("interval")};factor=${c.optInt("factor")};reps=${c.optInt("reps")};lapses=${c.optInt("lapses")}"
+        }
+    }.toMap()
+
     fun restyle(dryRun: Boolean): Outcome {
         start()
         pullPhoneSettings(config, ::log)
