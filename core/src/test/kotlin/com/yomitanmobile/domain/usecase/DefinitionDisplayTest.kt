@@ -37,6 +37,13 @@ class DefinitionDisplayTest {
     }
 
     @Test
+    fun `a result list in bilingual mode drops encyclopedia-only titles when Jitendex found something`() {
+        val title = daijisen.copy(id = 9, expression = "食べたいふともも", dictionaryName = "デジタル大辞泉")
+        assertEquals(listOf(jitendex), DefinitionDisplay.select(listOf(jitendex, title), DefinitionSource.BILINGUAL, mono, wholeList = true))
+        assertEquals(listOf(title), DefinitionDisplay.select(listOf(title), DefinitionSource.BILINGUAL, mono, wholeList = true))
+    }
+
+    @Test
     fun `monolingual shows the 国語辞典 text and keeps Jitendex's other data, in one result`() {
         val shown = DefinitionDisplay.select(listOf(jitendex, daijisen), DefinitionSource.MONOLINGUAL, mono)
         val merged = MergedWordEntry.mergeEntries(shown)

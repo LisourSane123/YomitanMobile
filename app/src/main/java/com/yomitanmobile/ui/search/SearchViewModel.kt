@@ -345,7 +345,7 @@ class SearchViewModel @Inject constructor(
                     }
                     .map { results ->
                         _isSearching.value = false
-                        val merged = MergedWordEntry.mergeEntries(definitionDisplay.select(results))
+                        val merged = MergedWordEntry.mergeEntries(definitionDisplay.selectList(results))
                         val romajiCandidate =
                             if (!appLanguage.hasJapaneseFeatures) null
                             else romajiQueryToHiragana(q)

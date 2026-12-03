@@ -12,7 +12,10 @@ import com.yomitanmobile.domain.model.WordEntry
  *
  * BILINGUAL: a monolingual row is dropped whenever a bilingual row has the
  * same written form. A word only a monolingual dictionary knows keeps its
- * row — something beats an empty result.
+ * row on the word screen (it may be the word that was opened), but in a
+ * result LIST ([wholeList]) it is shown only when no bilingual dictionary
+ * found anything: Pixiv's 724 000 titles otherwise fill the list under
+ * 食べた with 食べたいふともも and 食べたものに名前が決まるシリーズ.
  *
  * MONOLINGUAL: where a monolingual dictionary has the word, the bilingual
  * rows give up their definitions and their examples' translations, and keep
@@ -32,7 +35,9 @@ object DefinitionDisplay {
     fun select(
         entries: List<WordEntry>,
         source: DefinitionSource,
-        monolingualDictionaries: Collection<String>
+        monolingualDictionaries: Collection<String>,
+        /** True for a search result list, false for one word's rows. */
+        wholeList: Boolean = false
     ): List<WordEntry> {
         if (entries.isEmpty() || monolingualDictionaries.isEmpty()) return entries
         val mono = monolingualDictionaries.toHashSet()
@@ -45,7 +50,9 @@ object DefinitionDisplay {
         }
 
         return when (source) {
-            DefinitionSource.BILINGUAL -> entries.filter { !isMono(it) || written(it) !in bilingualReadings }
+            DefinitionSource.BILINGUAL ->
+                if (wholeList && bilingualReadings.isNotEmpty()) entries.filter { !isMono(it) }
+                else entries.filter { !isMono(it) || written(it) !in bilingualReadings }
 
             DefinitionSource.MONOLINGUAL -> {
                 val aligned = entries.map { e ->

@@ -35,8 +35,9 @@ class DefinitionDisplaySettings @Inject constructor(
         context.dataStore.edit { it[PreferenceKeys.DISPLAY_DEFINITION_SOURCE] = source.storageValue }
     }
 
-    suspend fun select(entries: List<WordEntry>): List<WordEntry> {
+    /** For a search result list (see [DefinitionDisplay.select]'s wholeList). */
+    suspend fun selectList(entries: List<WordEntry>): List<WordEntry> {
         val value = runCatching { current() }.getOrNull() ?: return entries
-        return DefinitionDisplay.select(entries, value.source, value.monolingual)
+        return DefinitionDisplay.select(entries, value.source, value.monolingual, wholeList = true)
     }
 }
