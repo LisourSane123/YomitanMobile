@@ -103,7 +103,7 @@ class DetailViewModelFuriganaTest {
             com.yomitanmobile.data.repository.BackgroundWorkStarter {}
         ),
         appContext = context,
-        definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context)
+        definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context, db.dictionaryInfoDao())
     )
 
     @Test

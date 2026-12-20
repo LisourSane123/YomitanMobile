@@ -54,14 +54,13 @@ class SharedQueryTest {
         )
         viewModel = SearchViewModel(
             searchDictionaryUseCase = SearchDictionaryUseCase(repository),
-            dictionaryDao = db.dictionaryDao(),
             searchHistoryDao = db.searchHistoryDao(),
             exportedWordDao = db.exportedWordDao(),
             frequencyDao = db.frequencyDao(),
             frequencySettings = FrequencySettings(context),
             appContext = context,
             languageSettings = LanguageSettings(context),
-            definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context)
+            definitionDisplay = com.yomitanmobile.data.settings.DefinitionDisplaySettings(context, db.dictionaryInfoDao())
         )
     }
 

@@ -11,6 +11,14 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface DictionaryInfoDao {
 
+    // EXISTS uses the dictionary_name index and excludes frequency, tag and kanji banks.
+    @Query("""
+        SELECT * FROM dictionaries d WHERE d.enabled = 1 AND d.language = 'ja'
+        AND EXISTS (SELECT 1 FROM dictionary_entries e WHERE e.dictionary_name = d.name)
+        ORDER BY d.priority DESC, d.name
+    """)
+    fun definitionDictionaries(): Flow<List<DictionaryInfo>>
+
     @Query("SELECT * FROM dictionaries ORDER BY priority DESC")
     fun getAllDictionaries(): Flow<List<DictionaryInfo>>
 

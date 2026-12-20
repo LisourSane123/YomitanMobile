@@ -80,7 +80,7 @@ object PreferenceKeys {
     val CARD_SECTION_ORDER = stringPreferencesKey("card_section_order")
     
     // Card meaning engine: which language the Meaning field is written in.
-    // "EN" (default) uses whatever the search dictionaries give; "JA" pulls
+    // "EN" uses whatever the search dictionaries give; "JA" (default) pulls
     // the definition from a monolingual dictionary named by
     // CARD_MONOLINGUAL_DICTIONARY. See MonolingualCardResolver.
     val CARD_MEANING_LANGUAGE = stringPreferencesKey("card_meaning_language")
@@ -90,6 +90,8 @@ object PreferenceKeys {
     // Which dictionaries search and the word screen SHOW definitions from
     // (DefinitionSource): "bilingual" (default) or "monolingual" — the
     // dictionaries on CARD_MONOLINGUAL_DICTIONARY. Independent of the card.
+    val DISPLAY_DICTIONARIES = stringPreferencesKey("ja_display_dictionaries")
+    val CARD_DICTIONARIES = stringPreferencesKey("ja_card_dictionaries")
     val DISPLAY_DEFINITION_SOURCE = stringPreferencesKey("display_definition_source")
     
     // Daily goal

@@ -37,7 +37,8 @@ class MonolingualCardResolver @Inject constructor(
     data class Settings(
         val language: CardMeaningLanguage,
         /** Asked in this order; the first that has the word supplies it. */
-        val dictionaryNames: List<String>
+        val dictionaryNames: List<String>,
+        val selected: List<String>? = null
     ) {
         val isMonolingual: Boolean
             get() = language == CardMeaningLanguage.JAPANESE && dictionaryNames.isNotEmpty()
@@ -45,37 +46,80 @@ class MonolingualCardResolver @Inject constructor(
 
     suspend fun readSettings(): Settings {
         val prefs = context.dataStore.data.first()
+        prefs[PreferenceKeys.CARD_DICTIONARIES]?.let { raw ->
+            val selected = MonolingualChain.parse(raw)
+            val japanese = selected.filterNot(::isEnglishGloss)
+            return Settings(if (japanese.isEmpty()) CardMeaningLanguage.ENGLISH else CardMeaningLanguage.JAPANESE,
+                japanese, selected)
+        }
         return Settings(
             language = CardMeaningLanguage.fromStorage(prefs[PreferenceKeys.CARD_MEANING_LANGUAGE]),
-            dictionaryNames = MonolingualChain.parse(prefs[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY])
+            dictionaryNames = prefs[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY]?.let(MonolingualChain::parse)
+                ?: defaultDictionaries(repository.getImportedDictionaries().first())
         )
     }
 
     /** Convenience for the single-card export path. */
-    suspend fun apply(entry: WordEntry): WordEntry = apply(listOf(entry)).first()
+    suspend fun apply(entry: WordEntry): WordEntry = apply(listOf(entry)).firstOrNull()
+        ?: error(when (context.resources.configuration.locales[0].language) {
+            "pl" -> "Brak definicji w słownikach wybranych do fiszek."
+            "ja" -> "カード用の辞書に定義がありません。"
+            else -> "No definition in the selected card dictionaries."
+        })
+
+    /** Preserve positions for the converter, which must keep each original note paired with its result. */
+    suspend fun applyKeepingPositions(entries: List<WordEntry>): List<WordEntry> = resolve(entries)
+
+    suspend fun apply(entries: List<WordEntry>): List<WordEntry> =
+        resolve(entries).filter { it.definitions.any(String::isNotBlank) }
+
+    private suspend fun selectedMeanings(entries: List<WordEntry>, names: List<String>): List<WordEntry> {
+        // Never use the merged screen text as a fallback, even for an English card.
+        val clean = entries.map { it.copy(definitions = emptyList(), dictionarySummary = "", meaningSource = "") }
+        val resolved = MonolingualChain.apply(clean, names, lookup = { name, expressions ->
+            repository.getEntriesForExpressionsFromDictionary(expressions, name)
+        })
+        return resolved.mapIndexed { i, result ->
+            if (isEnglishGloss(result.meaningSource)) entries[i].copy(
+                definitions = result.definitions, dictionaryName = result.meaningSource,
+                meaningSource = "", dictionarySummary = ""
+            ) else result.copy(dictionaryName = result.meaningSource)
+        }
+    }
 
     /**
      * Applies the engine to a whole batch with ONE database round trip, which
      * is what makes this usable for a 2000-card JLPT deck.
      */
-    suspend fun apply(entries: List<WordEntry>): List<WordEntry> {
+    private suspend fun resolve(entries: List<WordEntry>): List<WordEntry> {
         if (entries.isEmpty()) return entries
         val language = languageSettings.current
         if (!language.hasJapaneseFeatures) {
             return applyPreferredGlossFirst(entries, language)
         }
-        val settings = runCatching { readSettings() }.getOrElse {
-            Log.w(TAG, "Reading card language settings failed; keeping English", it)
-            return entries
-        }
+        val settings = readSettings()
+        settings.selected?.let { return selectedMeanings(entries, it) }
         if (!settings.isMonolingual) return entries
 
-        return MonolingualChain.apply(
+        val resolved = MonolingualChain.apply(
             entries,
             settings.dictionaryNames,
             lookup = { name, expressions -> repository.getEntriesForExpressionsFromDictionary(expressions, name) },
             onFailure = { name, error -> Log.w(TAG, "Monolingual lookup in $name failed; trying the next one", error) }
         )
+        val encyclopedias = settings.dictionaryNames.filter {
+            it.contains("pixiv", ignoreCase = true) || it.contains("encyclopedia", ignoreCase = true)
+        }
+        if (encyclopedias.isEmpty()) return resolved
+        val indices = resolved.indices.filter { resolved[it].meaningSource !in encyclopedias }
+        val summaries = MonolingualChain.summaries(
+            indices.map { entries[it] }, encyclopedias,
+            lookup = { name, expressions -> repository.getEntriesForExpressionsFromDictionary(expressions, name) },
+            onFailure = { name, error -> Log.w(TAG, "Summary lookup in $name failed", error) }
+        )
+        val result = resolved.toMutableList()
+        indices.forEachIndexed { i, index -> result[index] = resolved[index].copy(dictionarySummary = summaries[i]) }
+        return result
     }
 
     /**
@@ -145,7 +189,22 @@ class MonolingualCardResolver @Inject constructor(
             .firstOrNull { it.trim().lowercase().startsWith(prefix) }
 
     companion object {
+        fun isEnglishGloss(name: String): Boolean =
+            name.startsWith("Jitendex", true) || name.startsWith("JMdict", true)
+
         private const val TAG = "MonolingualCard"
+
+        // Match Kindle's default archives by index.json title, preferring cleaned editions.
+        fun defaultDictionaries(installed: List<com.yomitanmobile.data.local.entity.DictionaryInfo>): List<String> {
+            val names = installed.filter { it.enabled && it.language == "ja" }.map { it.name }
+            return listOfNotNull(
+                names.firstOrNull { it == "デジタル大辞泉" },
+                names.firstOrNull { it == "旺文社国語辞典 第十一版 (clean)" }
+                    ?: names.firstOrNull { it == "旺文社国語辞典 第十一版" },
+                names.firstOrNull { it == "Encyclopedia Light (clean)" }
+                    ?: names.firstOrNull { it.startsWith("Pixiv Light", ignoreCase = true) }
+            )
+        }
 
         fun parseDictionaryChain(raw: String?): List<String> = MonolingualChain.parse(raw)
 

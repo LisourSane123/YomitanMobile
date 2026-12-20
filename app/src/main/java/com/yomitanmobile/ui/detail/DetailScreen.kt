@@ -1,5 +1,8 @@
 package com.yomitanmobile.ui.detail
 
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,17 +28,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Divider
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -261,7 +260,7 @@ fun DetailScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(entry?.displayText() ?: tr("Szczegóły", "Details", "詳細")) },
+                title = { },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, contentDescription = tr("Wróć", "Back", "戻る"))
@@ -273,11 +272,11 @@ fun DetailScreen(
                             Icon(
                                 if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                 contentDescription = if (isFavorite) tr("Usuń z ulubionych", "Remove from favorites", "お気に入りから外す") else tr("Dodaj do ulubionych", "Add to favorites", "お気に入りに追加"),
-                                tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onPrimaryContainer
+                                tint = if (isFavorite) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                             )
                         }
                         // Plain export — no AI summary, fast.
-                        IconButton(
+                        TextButton(
                             onClick = {
                                 pendingIncludeAi = false
                                 viewModel.exportToAnki(includeAiSummary = false)
@@ -288,70 +287,41 @@ fun DetailScreen(
                                 CircularProgressIndicator(
                                     modifier = Modifier.size(20.dp),
                                     strokeWidth = 2.dp,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                             } else {
                                 Icon(
                                     Icons.Default.Add,
                                     contentDescription = tr("Eksportuj do Anki", "Export to Anki", "Ankiにエクスポート"),
-                                    tint = MaterialTheme.colorScheme.onPrimaryContainer
+                                    tint = MaterialTheme.colorScheme.onSurface
                                 )
+                                Text("Anki")
                             }
                         }
-                        // AI-flavored export — calls the LLM for a summary.
-                        // Visually distinct: gradient pill + sparkle icon
-                        // so it's obvious which one will hit the API. Absent
-                        // without an API key: the call would return Disabled
-                        // and the user would have tapped the brighter of the
-                        // two buttons to get the plain card anyway.
                         if (aiSummaryConfigured) {
-                            Box(
-                                modifier = Modifier
-                                    .padding(end = 4.dp)
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(
-                                                Color(0xFF7E57C2),
-                                                Color(0xFFEC407A)
-                                            )
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                IconButton(
-                                    onClick = {
-                                        pendingIncludeAi = true
-                                        viewModel.exportToAnki(includeAiSummary = true)
-                                    },
-                                    enabled = !isExporting,
-                                    modifier = Modifier.size(40.dp)
-                                ) {
-                                    if (isExporting) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(18.dp),
-                                            strokeWidth = 2.dp,
-                                            color = Color.White
-                                        )
-                                    } else {
-                                        Icon(
-                                            Icons.Default.AutoAwesome,
-                                            contentDescription = tr(
-                                                "Eksportuj do Anki ze streszczeniem AI",
-                                                "Export to Anki with AI summary", "AI要約付きでAnkiにエクスポート"),
-                                            tint = Color.White,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                    }
+                            var expanded by remember { mutableStateOf(false) }
+                            Box {
+                                IconButton(onClick = { expanded = true }, enabled = !isExporting) {
+                                    Icon(Icons.Default.MoreVert, tr("Więcej", "More", "その他"))
+                                }
+                                DropdownMenu(expanded, onDismissRequest = { expanded = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text(tr("Eksportuj do Anki ze streszczeniem AI",
+                                            "Export to Anki with AI summary", "AI要約付きでAnkiにエクスポート")) },
+                                        onClick = {
+                                            expanded = false
+                                            pendingIncludeAi = true
+                                            viewModel.exportToAnki(includeAiSummary = true)
+                                        }
+                                    )
                                 }
                             }
                         }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
@@ -378,13 +348,11 @@ fun DetailScreen(
                     onStopAudio = viewModel::stopAudio,
                     isEnglish = isEnglish,
                     lookupCount = lookupCount,
-                    isFavorite = isFavorite,
                     kanjiInfo = kanjiInfo,
                     frequencies = frequencies,
                     leadingDictionary = leadingDictionary,
                     onMakeLeading = viewModel::makeLeading,
                     generatedFurigana = generatedFurigana,
-                    onToggleFavorite = { viewModel.toggleFavorite() },
                     onKanjiClick = onKanjiClick,
                     modifier = Modifier.padding(paddingValues)
                 )
@@ -404,13 +372,11 @@ private fun WordDetailContent(
     onStopAudio: () -> Unit,
     isEnglish: Boolean,
     lookupCount: Int,
-    isFavorite: Boolean,
     kanjiInfo: List<com.yomitanmobile.domain.model.KanjiInfo>,
     frequencies: List<com.yomitanmobile.domain.model.WordFrequencyInfo>,
     leadingDictionary: String,
     onMakeLeading: (String) -> Unit = {},
     generatedFurigana: Map<String, List<com.yomitanmobile.domain.model.FuriganaSegment>> = emptyMap(),
-    onToggleFavorite: () -> Unit,
     onKanjiClick: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
@@ -421,203 +387,10 @@ private fun WordDetailContent(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        // Main word card
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-        ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(entry.displayText(), fontSize = 52.sp, color = MaterialTheme.colorScheme.onSurface)
-                Spacer(Modifier.height(8.dp))
-                if (entry.reading.isNotBlank() && entry.reading != entry.primaryExpression) {
-                    Text(entry.reading, fontSize = 28.sp, color = MaterialTheme.colorScheme.primary)
-                }
-
-                // Examples no longer render in the header card — they appear
-                // directly under their corresponding meaning in the "Znaczenie"
-                // section below, so the user sees which sense each sentence
-                // illustrates.
-
-                // Alternative expressions/forms
-                if (entry.alternativeExpressions.isNotEmpty()) {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = tr(
-                            "Alternatywne formy: ${entry.alternativeExpressions.joinToString(", ")}",
-                            "Alternative forms: ${entry.alternativeExpressions.joinToString(", ")}", "別の表記: ${entry.alternativeExpressions.joinToString("、")}"
-                        ),
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontStyle = FontStyle.Italic
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                // Per-source frequency chips, in the user's chosen priority
-                // order (collapsed to the leading list when "show all" is off).
-                // Every chip shows its list's number as the list shipped it;
-                // the tier badge ("Top 3K") is read from the leading list and
-                // nothing else. Tapping another list's chip offers to make it
-                // the leading one.
-                if (frequencies.isNotEmpty()) {
-                    var askLeading by remember { mutableStateOf<String?>(null) }
-                    val leadingInfo = frequencies.firstOrNull { it.dictionary == leadingDictionary }
-                    val tierLabel = leadingInfo?.let {
-                        com.yomitanmobile.domain.model.FrequencyTier.label(it.position, it.value())
-                    }.orEmpty()
-                    if (tierLabel.isNotBlank()) {
-                        Text(
-                            tierLabel,
-                            fontSize = 14.sp,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            fontWeight = FontWeight.Medium
-                        )
-                        Spacer(Modifier.height(4.dp))
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        frequencies.forEach { freq ->
-                            val isLeading = freq.dictionary == leadingDictionary
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = if (isLeading) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.tertiaryContainer
-                                },
-                                onClick = { if (!isLeading) askLeading = freq.dictionary }
-                            ) {
-                                Text(
-                                    text = if (isLeading) "★ ${freq.label()}" else freq.label(),
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = if (isLeading) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onTertiaryContainer
-                                    },
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                                )
-                            }
-                        }
-                    }
-                    askLeading?.let { name ->
-                        AlertDialog(
-                            onDismissRequest = { askLeading = null },
-                            title = { Text(tr("Ustawić jako główną listę?", "Make this the leading list?", "これをメインのリストにしますか？")) },
-                            text = {
-                                Text(
-                                    tr(
-                                        "„$name” będzie źródłem oznaczeń Top 3K, liczby na fiszce i kolejności wyników.",
-                                        "\"$name\" will supply Top 3K badges, the card number and the search order.", "「${name}」がTop 3Kなどの表示、カードの数値、検索の並び順を決めます。")
-                                )
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    onMakeLeading(name)
-                                    askLeading = null
-                                }) { Text(tr("Ustaw", "Make leading", "メインにする")) }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { askLeading = null }) { Text(tr("Anuluj", "Cancel", "キャンセル")) }
-                            }
-                        )
-                    }
-                } else {
-                    val freqLabel = entry.frequencyLabel()
-                    if (freqLabel.isNotBlank()) {
-                        Text(freqLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Medium)
-                    }
-                }
-                // JLPT or CEFR, by the language being studied: they share the
-                // stored column, so it is never read directly (StudyLevel).
-                val jlptLevel = com.yomitanmobile.domain.model.StudyLevel.badge(studyLanguage, entry.jlptLevel)
-                // The classifier-derived category chip was removed at
-                // the user's request — the JLPT and lookup-count badges
-                // stay because they directly help the learner judge a
-                // word at a glance. Category is still tracked in the DB
-                // for stats; the manual_category column is now write-only
-                // from the UI side.
-                Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (jlptLevel != null) {
-                        Text(
-                            text = "${jlptLevel.scale} ${jlptLevel.label}",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = androidx.compose.ui.graphics.Color.White,
-                            modifier = Modifier
-                                .background(
-                                    color = androidx.compose.ui.graphics.Color(jlptLevel.color),
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                    // Lookup count badge. The displayed value is
-                    // `lookupCount - 1` so a first-ever lookup shows
-                    // nothing, the second shows "1×", third shows "2×",
-                    // and so on — i.e. the chip means "you've seen this
-                    // before, this many times." Hidden until the user
-                    // returns at least once.
-                    if (lookupCount >= 2) {
-                        val previousLookups = lookupCount - 1
-                        if (jlptLevel != null) Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = tr(
-                                "Sprawdzone ${previousLookups}×",
-                                "Looked up ${previousLookups}×", "${previousLookups}回検索しました"),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier
-                                .background(
-                                    color = MaterialTheme.colorScheme.tertiaryContainer,
-                                    shape = RoundedCornerShape(6.dp)
-                                )
-                                .padding(horizontal = 10.dp, vertical = 3.dp)
-                        )
-                    }
-                }
-                // Repeated-lookup prompt. The threshold (3) is empirical
-                // — fewer than that and the user is probably just
-                // browsing; more and the "I keep coming back to this
-                // word" signal is real. We only nudge if the word isn't
-                // already favorited, to avoid annoying users who already
-                // committed to learning it.
-                if (lookupCount >= 3 && !isFavorite) {
-                    Spacer(Modifier.height(10.dp))
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(
-                                color = MaterialTheme.colorScheme.primaryContainer,
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = tr(
-                                "Sprawdzasz to słowo regularnie — może warto je dodać do ulubionych?",
-                                "You keep coming back to this word — maybe favorite it?", "この単語を何度も調べていますね — お気に入りにしますか？"),
-                            fontSize = 13.sp,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        OutlinedButton(onClick = onToggleFavorite) {
-                            Text(tr("Dodaj", "Favorite", "お気に入り"))
-                        }
-                    }
-                }
-                Spacer(Modifier.height(16.dp))
-                OutlinedButton(
+        Column(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(entry.displayText(), Modifier.weight(1f), fontSize = 40.sp, lineHeight = 50.sp)
+                IconButton(
                     onClick = { if (isPlaying) onStopAudio() else onPlayAudio() },
                     enabled = ttsReady || entry.audioFile.isNotBlank()
                 ) {
@@ -626,66 +399,163 @@ private fun WordDetailContent(
                         contentDescription = if (isPlaying) tr("Zatrzymaj", "Stop", "停止") else tr("Odtwórz wymowę", "Play pronunciation", "発音を再生"),
                         modifier = Modifier.size(24.dp)
                     )
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (isPlaying) tr("Zatrzymaj", "Stop", "停止") else tr("Odtwórz wymowę", "Play pronunciation", "発音を再生"))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (entry.reading.isNotBlank() && entry.reading != entry.primaryExpression) {
+                Text(entry.reading, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
+            }
+
+            // Examples no longer render in the header card — they appear
+            // directly under their corresponding meaning in the "Znaczenie"
+            // section below, so the user sees which sense each sentence
+            // illustrates.
+
+            // Alternative expressions/forms
+            if (entry.alternativeExpressions.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = tr(
+                        "Alternatywne formy: ${entry.alternativeExpressions.joinToString(", ")}",
+                        "Alternative forms: ${entry.alternativeExpressions.joinToString(", ")}", "別の表記: ${entry.alternativeExpressions.joinToString("、")}"
+                    ),
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontStyle = FontStyle.Italic
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            // Per-source frequency chips, in the user's chosen priority
+            // order (collapsed to the leading list when "show all" is off).
+            // Every chip shows its list's number as the list shipped it;
+            // the tier badge ("Top 3K") is read from the leading list and
+            // nothing else. Tapping another list's chip offers to make it
+            // the leading one.
+            if (frequencies.isNotEmpty()) {
+                var askLeading by remember { mutableStateOf<String?>(null) }
+                val leadingInfo = frequencies.firstOrNull { it.dictionary == leadingDictionary }
+                val tierLabel = leadingInfo?.let {
+                    com.yomitanmobile.domain.model.FrequencyTier.label(it.position, it.value())
+                }.orEmpty()
+                if (tierLabel.isNotBlank()) {
+                    Text(
+                        tierLabel,
+                        fontSize = 14.sp,
+                        color = MaterialTheme.colorScheme.tertiary,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    frequencies.forEach { freq ->
+                        val isLeading = freq.dictionary == leadingDictionary
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (isLeading) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            },
+                            onClick = { if (!isLeading) askLeading = freq.dictionary }
+                        ) {
+                            Text(
+                                text = if (isLeading) "★ ${freq.label()}" else freq.label(),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = if (isLeading) {
+                                    MaterialTheme.colorScheme.onSurface
+                                } else {
+                                    MaterialTheme.colorScheme.onTertiaryContainer
+                                },
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                askLeading?.let { name ->
+                    AlertDialog(
+                        onDismissRequest = { askLeading = null },
+                        title = { Text(tr("Ustawić jako główną listę?", "Make this the leading list?", "これをメインのリストにしますか？")) },
+                        text = {
+                            Text(
+                                tr(
+                                    "„$name” będzie źródłem oznaczeń Top 3K, liczby na fiszce i kolejności wyników.",
+                                    "\"$name\" will supply Top 3K badges, the card number and the search order.", "「${name}」がTop 3Kなどの表示、カードの数値、検索の並び順を決めます。")
+                            )
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                onMakeLeading(name)
+                                askLeading = null
+                            }) { Text(tr("Ustaw", "Make leading", "メインにする")) }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { askLeading = null }) { Text(tr("Anuluj", "Cancel", "キャンセル")) }
+                        }
+                    )
+                }
+            } else {
+                val freqLabel = entry.frequencyLabel()
+                if (freqLabel.isNotBlank()) {
+                    Text(freqLabel, fontSize = 14.sp, color = MaterialTheme.colorScheme.tertiary, fontWeight = FontWeight.Medium)
+                }
+            }
+            // JLPT or CEFR, by the language being studied: they share the
+            // stored column, so it is never read directly (StudyLevel).
+            val jlptLevel = com.yomitanmobile.domain.model.StudyLevel.badge(studyLanguage, entry.jlptLevel)
+            // The classifier-derived category chip was removed at
+            // the user's request — the JLPT and lookup-count badges
+            // stay because they directly help the learner judge a
+            // word at a glance. Category is still tracked in the DB
+            // for stats; the manual_category column is now write-only
+            // from the UI side.
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (jlptLevel != null) {
+                    Text(
+                        text = "${jlptLevel.scale} ${jlptLevel.label}",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = androidx.compose.ui.graphics.Color.White,
+                        modifier = Modifier
+                            .background(
+                                color = androidx.compose.ui.graphics.Color(jlptLevel.color),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
+                }
+                // Lookup count badge. The displayed value is
+                // `lookupCount - 1` so a first-ever lookup shows
+                // nothing, the second shows "1×", third shows "2×",
+                // and so on — i.e. the chip means "you've seen this
+                // before, this many times." Hidden until the user
+                // returns at least once.
+                if (lookupCount >= 2) {
+                    val previousLookups = lookupCount - 1
+                    if (jlptLevel != null) Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = tr(
+                            "Sprawdzone ${previousLookups}×",
+                            "Looked up ${previousLookups}×", "${previousLookups}回検索しました"),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        modifier = Modifier
+                            .background(
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                    )
                 }
             }
         }
 
         Spacer(Modifier.height(16.dp))
-
-        // Pitch accent / pronunciation. The column holds mora drop positions
-        // for Japanese and an IPA string for English; the diagram would try
-        // to split "/ˈwɜːd/" into morae, so English renders it as the text it
-        // is.
-        if (entry.pitchAccent.isNotBlank()) {
-            if (!studyLanguage.hasJapaneseFeatures) {
-                SectionCard(title = tr("Wymowa", "Pronunciation", "発音")) {
-                    Text(
-                        text = entry.pitchAccent,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-            } else {
-                SectionCard(title = tr("Akcent tonalny", "Pitch accent", "ピッチアクセント")) {
-                    PitchAccentDiagram(
-                        reading = entry.reading.ifBlank { entry.primaryExpression },
-                        pitchPositions = entry.pitchAccent
-                    )
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
-        // Usage notes (e.g. "usually kana", "formal", "mimetic"). Promoted to
-        // their own card directly above the meaning so the reader sees the
-        // register/usage caveat before reading the gloss — easy to miss when
-        // it's just a small chip next to the JLPT badge.
-        if (entry.usageTags.isNotEmpty()) {
-            SectionCard(title = tr("Notatki", "Notes", "備考")) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    entry.usageTags.forEach { tag ->
-                        Text(
-                            text = PartsOfSpeechFormatter.localizeUsageTag(tag, isEnglish),
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier
-                                .background(
-                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(8.dp)
-                                )
-                                .padding(horizontal = 12.dp, vertical = 6.dp)
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.height(12.dp))
-        }
-
         // Definitions, with the example sentence(s) for each meaning rendered
         // directly underneath. Examples whose definitionIndex is -1 are
         // unattached (legacy data, online Tatoeba results, plain JMDict
@@ -761,6 +631,30 @@ private fun WordDetailContent(
 
         Spacer(Modifier.height(12.dp))
 
+
+        // Pitch accent / pronunciation. The column holds mora drop positions
+        // for Japanese and an IPA string for English; the diagram would try
+        // to split "/ˈwɜːd/" into morae, so English renders it as the text it
+        // is.
+        if (entry.pitchAccent.isNotBlank()) {
+            if (!studyLanguage.hasJapaneseFeatures) {
+                SectionCard(title = tr("Wymowa", "Pronunciation", "発音")) {
+                    Text(
+                        text = entry.pitchAccent,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+            } else {
+                SectionCard(title = tr("Akcent tonalny", "Pitch accent", "ピッチアクセント")) {
+                    PitchAccentDiagram(
+                        reading = entry.reading.ifBlank { entry.primaryExpression },
+                        pitchPositions = entry.pitchAccent
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
         // Parts of speech
         val posLabel = PartsOfSpeechFormatter.format(entry.partsOfSpeech.joinToString(" "), english = isEnglish)
         if (posLabel.isNotEmpty()) {
@@ -832,13 +726,37 @@ private fun WordDetailContent(
             Spacer(Modifier.height(16.dp))
         }
 
-        // Cross-references and ad-hoc usage notes ("see also …", "cf. …",
+        if (entry.usageTags.isNotEmpty()) {
+            SectionCard(collapsible = true, title = tr("Notatki", "Notes", "備考")) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    entry.usageTags.forEach { tag ->
+                        Text(
+                            text = PartsOfSpeechFormatter.localizeUsageTag(tag, isEnglish),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier
+                                .background(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+        }
+
         // "Note: …") collected by NotesExtractor. Rendered as the last card
         // on the page — keeps the main meaning column undisturbed while
         // still surfacing the auxiliary information at the bottom for the
         // reader who scrolls down looking for it.
         if (entry.notes.isNotEmpty()) {
-            SectionCard(title = tr("Uwagi i odsyłacze", "Notes & see also", "備考・参照")) {
+            SectionCard(collapsible = true, title = tr("Uwagi i odsyłacze", "Notes & see also", "備考・参照")) {
                 entry.notes.forEachIndexed { index, note ->
                     if (index > 0) Spacer(Modifier.height(6.dp))
                     Row(verticalAlignment = Alignment.Top) {
@@ -941,16 +859,16 @@ internal fun FuriganaWord(
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
-    ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(bottom = 8.dp))
-            content()
+private fun SectionCard(title: String, collapsible: Boolean = false, content: @Composable () -> Unit) {
+    var expanded by remember(title) { mutableStateOf(!collapsible) }
+    Column(Modifier.fillMaxWidth()) {
+        Divider(color = MaterialTheme.colorScheme.outlineVariant)
+        val toggle = if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier
+        Row(Modifier.fillMaxWidth().then(toggle).padding(vertical = 12.dp)) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            if (collapsible) Text(if (expanded) "−" else "+")
         }
+        if (expanded) content()
     }
 }
 

@@ -246,7 +246,12 @@ class DetailViewModel @Inject constructor(
                 // dictionaries, ask them by written form too.
                 val display = runCatching { definitionDisplay.current() }.getOrNull()
                 val monolingualEntries =
-                    if (display?.source == com.yomitanmobile.domain.model.DefinitionSource.MONOLINGUAL) {
+                    if (display?.selected != null) {
+                        display.selected.flatMap { name ->
+                            repository.getEntriesForExpressionsFromDictionary(listOf(baseWord.displayText()), name)
+                                .filter { it.reading.isBlank() || it.reading == normalizedReading }
+                        }
+                    } else if (display?.source == com.yomitanmobile.domain.model.DefinitionSource.MONOLINGUAL) {
                         display.monolingual.flatMap { name ->
                             runCatching {
                                 repository.getEntriesForExpressionsFromDictionary(listOf(baseWord.expression), name)
@@ -258,7 +263,8 @@ class DetailViewModel @Inject constructor(
                     .distinctBy { it.id }
                     .ifEmpty { listOf(baseWord) }
                 val shown = if (display == null) mergeInput else
-                    com.yomitanmobile.domain.usecase.DefinitionDisplay.select(mergeInput, display.source, display.monolingual)
+                    display.select(mergeInput).filter { display.selected == null ||
+                        it.displayText() == baseWord.displayText() }
 
                 val merged = MergedWordEntry.mergeEntries(shown)
                 val picked = merged.firstOrNull { entryId in it.entryIds }

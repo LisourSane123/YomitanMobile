@@ -5,7 +5,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.yomitanmobile.data.local.dao.DictionaryDao
 import com.yomitanmobile.data.local.dao.ExportedWordDao
 import com.yomitanmobile.data.local.dao.SearchHistoryDao
 import com.yomitanmobile.data.local.entity.SearchHistory
@@ -22,7 +21,6 @@ import com.yomitanmobile.util.JapaneseDeconjugator
 import com.yomitanmobile.util.JlptVocabulary
 import com.yomitanmobile.util.KanaScript
 import com.yomitanmobile.util.RomajiConverter
-import com.yomitanmobile.util.WordCategoryClassifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -57,11 +55,6 @@ data class DailyGoalState(
     val progress: Float get() = if (goalCount > 0) (todayCount.toFloat() / goalCount).coerceIn(0f, 1f) else 0f
 }
 
-data class SearchCategoryStat(
-    val code: String,
-    val count: Int
-)
-
 enum class SearchMode(val label: String) {
     JAPANESE("JP"),
     ENGLISH("EN"),
@@ -71,7 +64,6 @@ enum class SearchMode(val label: String) {
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val searchDictionaryUseCase: SearchDictionaryUseCase,
-    private val dictionaryDao: DictionaryDao,
     private val searchHistoryDao: SearchHistoryDao,
     private val exportedWordDao: ExportedWordDao,
     private val frequencyDao: com.yomitanmobile.data.local.dao.FrequencyDao,
@@ -180,38 +172,6 @@ class SearchViewModel @Inject constructor(
     private val _dailyGoal = MutableStateFlow(DailyGoalState())
     val dailyGoal: StateFlow<DailyGoalState> = _dailyGoal.asStateFlow()
 
-    private val _importedWordsCount = MutableStateFlow(0)
-    val importedWordsCount: StateFlow<Int> = _importedWordsCount.asStateFlow()
-
-    // Multi-label rollup (fix E): same shape as the SettingsViewModel
-    // version. Each ExportedWord can boost the count of multiple chips
-    // if it sits on a category boundary.
-    val categoryStats: StateFlow<List<SearchCategoryStat>> = exportedWordDao
-        .getCategoryRowsAll()
-        .map { rows ->
-            val tally = WordCategoryClassifier.tallyCategories(
-                rows.map { Triple(it.manualCategory, it.exportCategories, it.exportCategory) }
-            )
-            tally
-                .map { (code, count) -> SearchCategoryStat(code = code, count = count) }
-                .sortedByDescending { it.count }
-        }
-        .catch { emit(emptyList()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    init {
-        refreshDailyGoal()
-        refreshQuickStats()
-    }
-
-    fun refreshQuickStats() {
-        viewModelScope.launch {
-            try {
-                _importedWordsCount.value = dictionaryDao.getEntryCount()
-            } catch (_: Exception) { }
-        }
-    }
-
     fun refreshDailyGoal() {
         viewModelScope.launch {
             try {
@@ -229,7 +189,9 @@ class SearchViewModel @Inject constructor(
     }
 
     @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-    val searchResults: StateFlow<List<MergedWordEntry>> = kotlinx.coroutines.flow.combine(_query, _searchMode) { q, mode -> q to mode }
+    val searchResults: StateFlow<List<MergedWordEntry>> = kotlinx.coroutines.flow.combine(
+        _query, _searchMode, definitionDisplay.changes
+    ) { q, mode, sources -> Triple(q, mode, sources) }
         .debounce(100L)
         .distinctUntilChanged()
         .flatMapLatest { (q, mode) ->

@@ -106,7 +106,7 @@ class ForeignNoteConverter @Inject constructor(
         onProgress: suspend (done: Int, total: Int, word: String) -> Unit = { _, _, _ -> }
     ): Result {
         val ready = plan.ready
-        val prepared = monolingualCardResolver.apply(ready.map { c ->
+        val prepared = monolingualCardResolver.applyKeepingPositions(ready.map { c ->
             val entry = c.entry!!.toWordEntry()
             val sentence = c.word?.sentence.orEmpty()
             if (sentence.isBlank()) entry else entry.copy(exampleSentence = sentence, exampleSentenceTranslation = "")
@@ -118,6 +118,10 @@ class ForeignNoteConverter @Inject constructor(
         val written = ArrayList<String>()
         ready.zip(prepared).forEachIndexed { i, (c, entry) ->
             onProgress(i, ready.size, entry.expression)
+            if (entry.definitions.none(String::isNotBlank)) {
+                failed++
+                return@forEachIndexed
+            }
             // The mined sentence belongs on the front, as on a card mined in the app.
             val style = if (c.word?.sentence.isNullOrBlank()) stored else stored.copy(showFrontContextSentence = true)
             val added = ankiCardCreator.exportBatchToAnki(

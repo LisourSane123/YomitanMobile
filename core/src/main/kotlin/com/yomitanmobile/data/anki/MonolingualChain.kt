@@ -12,7 +12,7 @@ enum class CardMeaningLanguage(val storageValue: String) {
 
     companion object {
         fun fromStorage(value: String?): CardMeaningLanguage =
-            entries.firstOrNull { it.storageValue == value } ?: ENGLISH
+            if (value == null) JAPANESE else entries.firstOrNull { it.storageValue == value } ?: ENGLISH
     }
 }
 

@@ -14,6 +14,9 @@ import com.yomitanmobile.dataStore
 import com.yomitanmobile.domain.model.ExamplePair
 import com.yomitanmobile.domain.model.WordEntry
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
+import com.yomitanmobile.data.local.entity.DictionaryInfo
+import com.yomitanmobile.data.settings.DefinitionDisplaySettings
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -111,6 +114,36 @@ class MonolingualCardResolverDbTest {
         exampleSentenceTranslation = "I like cats.",
         examples = listOf(ExamplePair(jp = "猫が好きです。", en = "I like cats."))
     )
+
+    @Test
+    fun defaultsUseInstalledKindleDictionariesAndAvoidRepeatingPixiv() = runBlocking {
+        setEngine(null, null)
+        val pixiv = "Pixiv Light [2025-12-11]"
+        val daijisen = "デジタル大辞泉"
+        for (name in listOf(pixiv, "Jitendex", daijisen)) {
+            db.dictionaryInfoDao().insert(com.yomitanmobile.data.local.entity.DictionaryInfo(name = name))
+        }
+        val cat = word("猫", "ねこ", "cat")
+        val pixivOnly = resolver.apply(cat)
+        assertEquals(pixiv, pixivOnly.meaningSource)
+        assertEquals("", pixivOnly.dictionarySummary)
+
+        db.dictionaryDao().insertAll(listOf(DictionaryEntry(
+            expression = "猫", reading = "ねこ", definition = "[\"ネコ科の哺乳類。\"]", dictionaryName = daijisen
+        )))
+        val resolved = resolver.apply(cat)
+        assertEquals(daijisen, resolved.meaningSource)
+        assertEquals(listOf("ネコ科の哺乳類。"), resolved.definitions)
+        assertEquals("", resolved.exampleSentenceTranslation)
+        val builder = CardBuilder(com.yomitanmobile.domain.model.CardProfile.JAPANESE, english = true)
+        assertEquals("ネコ科ネコ属の動物。", builder.createAnkiCard(resolved).summary)
+        assertEquals("AI", builder.createAnkiCard(resolved, aiSummaryText = "AI").summary)
+
+        setEngine("EN", null)
+        assertEquals(cat, resolver.apply(cat))
+        setEngine("JA", "")
+        assertEquals(cat, resolver.apply(cat))
+    }
 
     @Test
     fun englishEngineLeavesTheCardUntouched() = runBlocking {
@@ -223,5 +256,49 @@ class MonolingualCardResolverDbTest {
 
         assertEquals(setOf("yomitan-mobile", "J-J"), AnkiCardCreator.tagsFor(result[0], base))
         assertEquals(base, AnkiCardCreator.tagsFor(result[1], base))
+    }
+
+    @Test
+    fun independentListsDoNotLeakDisplayedDefinitionsToCards() = runBlocking {
+        val display = DefinitionDisplaySettings(context, db.dictionaryInfoDao())
+        val english = word("猫", "ねこ", "cat").copy(dictionaryName = "Jitendex")
+        val japanese = english.copy(dictionaryName = "三省堂", definitions = listOf("猫の定義"))
+        val rows = listOf(english, japanese)
+        try {
+            context.dataStore.edit {
+                it[PreferenceKeys.DISPLAY_DICTIONARIES] = "三省堂"
+                it[PreferenceKeys.CARD_DICTIONARIES] = "Jitendex"
+            }
+            assertEquals(listOf(japanese), display.selectList(rows))
+            assertEquals(listOf("cat"), resolver.apply(japanese).definitions)
+            context.dataStore.edit {
+                it[PreferenceKeys.DISPLAY_DICTIONARIES] = "Jitendex"
+                it[PreferenceKeys.CARD_DICTIONARIES] = "三省堂"
+            }
+            assertEquals(listOf(english), display.current().select(rows))
+            assertEquals("三省堂", resolver.apply(english).meaningSource)
+            val missing = word("曖昧", "あいまい", "vague")
+            assertEquals(listOf("猫"), resolver.apply(listOf(missing, english)).map { it.expression })
+            assertEquals(true, runCatching { resolver.apply(missing) }.isFailure)
+            context.dataStore.edit { it[PreferenceKeys.CARD_DICTIONARIES] = "三省堂\nJitendex" }
+            assertEquals(listOf("vague; ambiguous"), resolver.apply(missing).definitions)
+            assertEquals("三省堂", resolver.apply(english).meaningSource)
+            assertEquals(listOf(english), display.selectList(rows))
+        } finally {
+            context.dataStore.edit {
+                it.remove(PreferenceKeys.DISPLAY_DICTIONARIES)
+                it.remove(PreferenceKeys.CARD_DICTIONARIES)
+            }
+        }
+    }
+
+    @Test
+    fun pickerListsOnlyEnabledJapaneseTermDictionaries() = runBlocking {
+        val dao = db.dictionaryInfoDao()
+        dao.insert(DictionaryInfo(name = "Jitendex"))
+        dao.insert(DictionaryInfo(name = "JLPT"))
+        dao.insert(DictionaryInfo(name = "三省堂", enabled = false))
+        dao.insert(DictionaryInfo(name = "Pixiv Light [2025-12-11]", language = "en"))
+        assertEquals(listOf("Jitendex"), dao.definitionDictionaries().first().map { it.name })
     }
 }

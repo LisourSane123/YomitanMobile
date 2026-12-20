@@ -1,5 +1,10 @@
 package com.yomitanmobile.ui.search
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -19,16 +24,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -39,8 +40,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SearchBar
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,7 +56,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -70,9 +68,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.yomitanmobile.domain.model.AppLanguage
 import com.yomitanmobile.domain.model.MergedWordEntry
-import com.yomitanmobile.util.WordCategoryClassifier
 import com.yomitanmobile.util.JlptLevelUtil
-import com.yomitanmobile.util.PartsOfSpeechFormatter
 import kotlinx.coroutines.delay
 import com.yomitanmobile.ui.common.SettingsDivider
 import androidx.compose.material3.Divider
@@ -85,7 +81,6 @@ fun SearchScreen(
     onWordClick: (Long) -> Unit,
     onSettingsClick: () -> Unit,
     onFavoritesClick: () -> Unit = {},
-    onNavigateToStatistics: () -> Unit,
     focusSearch: Boolean = false,
     initialQuery: String? = null,
     initialQueryNonce: Int = 0,
@@ -97,13 +92,10 @@ fun SearchScreen(
     val deconjugationCandidates by viewModel.deconjugationCandidates.collectAsState()
     val searchHistory by viewModel.searchHistory.collectAsState()
     val dailyGoal by viewModel.dailyGoal.collectAsState()
-    val importedWordsCount by viewModel.importedWordsCount.collectAsState()
-    val categoryStats by viewModel.categoryStats.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val isEnglish = LocalIsEnglish.current
     val tr = rememberTr()
 
-    // Quick stats icon navigates to Statistics screen
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
@@ -138,79 +130,51 @@ fun SearchScreen(
         }
     }
 
-    // Quick stats dialog removed; navigation goes to Statistics screen instead
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text("Yomitan Mobile") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                ),
-                actions = {
-                    // Statistics and settings moved to the bottom bar; only
-                    // favourites stays here, being a list of words and so part
-                    // of searching rather than a place of its own.
-                    IconButton(onClick = onFavoritesClick) {
-                        Icon(Icons.Default.Favorite, contentDescription = tr("Ulubione", "Favorites", "お気に入り"))
-                    }
-                }
-            )
-        }
-    ) { paddingValues ->
+    Scaffold { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
         ) {
-            SearchBar(
-                query = query,
-                onQueryChange = viewModel::onQueryChange,
-                onSearch = { },
-                active = false,
-                onActiveChange = { },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-                    .focusRequester(focusRequester),
-                placeholder = {
-                    // SearchMode is Japanese-internal machinery (JP / EN gloss
-                    // / romaji). It says nothing about which language is being
-                    // studied, so outside Japanese the prompt has to come from
-                    // the study language or it reads "type a Japanese word" to
-                    // someone learning English.
-                    Text(
-                        when (viewModel.appLanguage) {
-                            AppLanguage.ENGLISH -> tr("Wpisz słowo po angielsku lub polsku...", "Type an English or Polish word...", "英語またはポーランド語の単語を入力…")
-                            AppLanguage.SPANISH -> tr("Wpisz słowo po hiszpańsku lub angielsku...", "Type a Spanish or English word...", "スペイン語または英語の単語を入力…")
-                            AppLanguage.JAPANESE -> when (searchMode) {
-                                SearchMode.JAPANESE -> tr("Wpisz słowo po japońsku...", "Type a Japanese word...", "日本語の単語を入力…")
-                                SearchMode.ENGLISH -> tr("Wpisz słowo po angielsku...", "Type an English word...", "英語の単語を入力…")
-                                SearchMode.ROMAJI -> tr("taberu, nomu, miru...", "taberu, nomu, miru...", "taberu, nomu, miru…")
+            Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                SearchBar(
+                    windowInsets = WindowInsets(0),
+                    shape = RoundedCornerShape(12.dp),
+                    leadingIcon = { Icon(Icons.Default.Search, null) },
+                    query = query,
+                    onQueryChange = viewModel::onQueryChange,
+                    onSearch = { },
+                    active = false,
+                    onActiveChange = { },
+                    modifier = Modifier
+                        .weight(1f).padding(vertical = 8.dp)
+                        .focusRequester(focusRequester),
+                    placeholder = {
+                        Text(tr("Szukaj…", "Search…", "検索…"), maxLines = 1)
+                    },
+                    trailingIcon = {
+                        AnimatedVisibility(visible = query.isNotBlank(), enter = fadeIn(), exit = fadeOut()) {
+                            IconButton(onClick = viewModel::clearQuery) {
+                                Icon(Icons.Default.Clear, contentDescription = tr("Wyczyść", "Clear", "消去"))
                             }
                         }
-                    )
-                },
-                trailingIcon = {
-                    AnimatedVisibility(visible = query.isNotBlank(), enter = fadeIn(), exit = fadeOut()) {
-                        IconButton(onClick = viewModel::clearQuery) {
-                            Icon(Icons.Default.Clear, contentDescription = tr("Wyczyść", "Clear", "消去"))
-                        }
                     }
+                ) { }
+                IconButton(onClick = onFavoritesClick) {
+                    Icon(Icons.Default.FavoriteBorder, tr("Ulubione", "Favorites", "お気に入り"))
                 }
-            ) { }
+            }
 
             // Daily goal progress bar
-            if (dailyGoal.isEnabled) {
-                DailyGoalBanner(dailyGoal, isEnglish)
+            if (dailyGoal.isEnabled && query.isBlank()) {
+                DailyGoalBanner(dailyGoal)
             }
 
             if (searchMode == SearchMode.JAPANESE && query.isNotBlank() && deconjugationCandidates.isNotEmpty()) {
-                DeconjugationHintsCard(
+                DeconjugationHints(
                     candidates = deconjugationCandidates,
                     onCandidateClick = viewModel::onQueryChange,
-                    isEnglish = isEnglish
                 )
             }
 
@@ -262,130 +226,76 @@ fun SearchScreen(
     }
 }
 
-// QuickStatsDialog removed — stats icon now navigates to dedicated Categories screen
 
 @Composable
-private fun DeconjugationHintsCard(
+private fun DeconjugationHints(
     candidates: List<com.yomitanmobile.util.DeconjugationCandidate>,
     onCandidateClick: (String) -> Unit,
-    isEnglish: Boolean
 ) {
-    val tr = rememberTr()
     val shown = candidates.take(4)
     if (shown.isEmpty()) return
 
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.35f)
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(
-                text = tr("Rozpoznane formy podstawowe", "Detected base forms", "見つかった基本形"),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onTertiaryContainer
-            )
-            Spacer(Modifier.height(6.dp))
-            shown.forEachIndexed { idx, candidate ->
-                if (idx > 0) {
-                    Spacer(Modifier.height(6.dp))
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable { onCandidateClick(candidate.baseForm) }
-                        .padding(horizontal = 8.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = candidate.baseForm,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = candidate.reason,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        shown.forEach { candidate ->
+            Row(
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onCandidateClick(candidate.baseForm) }
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = candidate.baseForm,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = candidate.reason,
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DailyGoalBanner(dailyGoal: DailyGoalState, isEnglish: Boolean) {
+private fun DailyGoalBanner(dailyGoal: DailyGoalState) {
     val tr = rememberTr()
-    val containerColor = if (dailyGoal.isCompleted) {
-        MaterialTheme.colorScheme.tertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-    }
-    val contentColor = if (dailyGoal.isCompleted) {
-        MaterialTheme.colorScheme.onTertiaryContainer
-    } else {
-        MaterialTheme.colorScheme.onSecondaryContainer
-    }
-
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp),
-        colors = CardDefaults.cardColors(containerColor = containerColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-    ) {
+    val contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = if (dailyGoal.isCompleted) tr("Cel dzienny osiągnięty!", "Daily goal achieved!", "1日の目標を達成しました！") else tr("Cel dzienny", "Daily goal", "1日の目標"),
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Medium,
+                color = contentColor
+            )
+            Text(
+                text = "${dailyGoal.todayCount}/${dailyGoal.goalCount}",
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = contentColor
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        LinearProgressIndicator(
+            progress = dailyGoal.progress,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Default.EmojiEvents,
-                contentDescription = null,
-                tint = if (dailyGoal.isCompleted) MaterialTheme.colorScheme.tertiary else contentColor.copy(alpha = 0.7f),
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(10.dp))
-            Column {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = if (dailyGoal.isCompleted) tr("Cel dzienny osiągnięty!", "Daily goal achieved!", "1日の目標を達成しました！") else tr("Cel dzienny", "Daily goal", "1日の目標"),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = contentColor
-                    )
-                    Text(
-                        text = "${dailyGoal.todayCount}/${dailyGoal.goalCount}",
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = contentColor
-                    )
-                }
-                Spacer(Modifier.height(4.dp))
-                LinearProgressIndicator(
-                    progress = dailyGoal.progress,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp)),
-                    trackColor = contentColor.copy(alpha = 0.15f)
-                )
-            }
-        }
+                .height(3.dp)
+                .clip(RoundedCornerShape(3.dp)),
+            trackColor = contentColor.copy(alpha = 0.15f)
+        )
     }
 }
 
@@ -469,6 +379,7 @@ private fun SearchHistorySection(
 }
 
 @Composable
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 internal fun MergedWordEntryRow(
     entry: MergedWordEntry,
     highlightQuery: String,
@@ -476,7 +387,6 @@ internal fun MergedWordEntryRow(
     studyLanguage: AppLanguage,
     onClick: () -> Unit
 ) {
-    val tr = rememberTr()
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
@@ -486,40 +396,16 @@ internal fun MergedWordEntryRow(
             verticalAlignment = Alignment.Top
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = entry.displayText(),
-                    fontSize = 28.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                if (entry.reading.isNotBlank() && entry.reading != entry.primaryExpression) {
-                    Text(text = entry.reading, fontSize = 16.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                if (entry.alternativeExpressions.isNotEmpty()) {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = tr("Formy: ", "Forms: ", "活用形: ") + entry.alternativeExpressions.joinToString(", "),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        text = entry.displayText(),
+                        fontSize = 28.sp,
+                        lineHeight = 36.sp,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                }
-                // Usage notes ("usually kana", "formal", "mimetic", …). On the
-                // search card we render them on their own line so they stand
-                // out alongside the headword rather than getting squeezed in
-                // next to the JLPT badge on the right.
-                if (entry.usageTags.isNotEmpty()) {
-                    Text(
-                        text = entry.usageTags.joinToString(" · "),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier
-                            .padding(top = 4.dp)
-                            .background(
-                                color = MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
-                    )
+                    if (entry.reading.isNotBlank() && entry.reading != entry.primaryExpression) {
+                        Text(text = entry.reading, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
                 // Show numbered definitions, highlighting the user's English
@@ -530,34 +416,16 @@ internal fun MergedWordEntryRow(
                 val highlightTokens = remember(highlightQuery) {
                     tokenizeForHighlight(highlightQuery)
                 }
-                entry.definitions.take(3).forEachIndexed { index, definition ->
+                if (entry.definitions.isNotEmpty()) {
                     Text(
                         text = highlightTermsInDefinition(
-                            text = "${index + 1}. $definition",
+                            text = entry.definitions.take(2).joinToString(" · "),
                             tokens = highlightTokens
                         ),
-                        fontSize = 14.sp,
+                        fontSize = 15.sp, lineHeight = 21.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
-                    )
-                }
-                if (entry.definitions.size > 3) {
-                    Text(
-                        text = tr(
-                            "…i ${entry.definitions.size - 3} więcej",
-                            "…and ${entry.definitions.size - 3} more", "…ほか${entry.definitions.size - 3}件"),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                val posLabel = PartsOfSpeechFormatter.format(entry.partsOfSpeech.joinToString(" "))
-                if (posLabel.isNotEmpty()) {
-                    Text(
-                        text = posLabel,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.padding(top = 4.dp)
                     )
                 }
             }
@@ -594,13 +462,7 @@ internal fun MergedWordEntryRow(
                     text = jlptLevel.label,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    color = androidx.compose.ui.graphics.Color.White,
-                    modifier = Modifier
-                        .background(
-                            color = androidx.compose.ui.graphics.Color(jlptLevel.color),
-                            shape = RoundedCornerShape(4.dp)
-                        )
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                    color = MaterialTheme.colorScheme.primary
                 )
             }
         }

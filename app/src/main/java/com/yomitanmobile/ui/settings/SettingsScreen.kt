@@ -1,5 +1,6 @@
 package com.yomitanmobile.ui.settings
 
+import androidx.compose.material.icons.filled.BarChart
 import com.yomitanmobile.data.settings.PreferenceKeys
 import android.app.Activity
 import android.widget.Toast
@@ -27,7 +28,6 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Edit
@@ -105,7 +105,6 @@ import com.yomitanmobile.ui.common.SettingsSectionHeader
 fun SettingsScreen(
     onNavigateBack: () -> Unit,
     onNavigateToDownload: () -> Unit = {},
-    onNavigateToStatistics: () -> Unit = {},
     onNavigateToBackup: () -> Unit = {},
     onNavigateToCardStyle: () -> Unit = {},
     onNavigateToDictionaries: () -> Unit = {},
@@ -147,24 +146,8 @@ fun SettingsScreen(
     var currentThemeMode by remember { mutableStateOf("system") }
     var currentLanguage by remember { mutableStateOf("system") }
     var dailyGoalCount by remember { mutableStateOf(0f) }
-    // Card meaning engine (JP-EN vs JP-JP) and the dictionaries the JP-JP mode
-    // reads definitions from, in the order they are asked.
-    var cardMeaningLanguage by remember { mutableStateOf(CardMeaningLanguage.ENGLISH) }
-    var monolingualDictionaries by remember { mutableStateOf(emptyList<String>()) }
-    // Where search and the word screen take their definitions from —
-    // independent of the card engine above.
-    var displaySource by remember { mutableStateOf(com.yomitanmobile.domain.model.DefinitionSource.BILINGUAL) }
-    var showMonolingualPicker by remember { mutableStateOf(false) }
+    val installed by viewModel.dictionaries.collectAsState()
     val coroutineScope = rememberCoroutineScope()
-    fun saveMonolingualDictionaries(names: List<String>) {
-        monolingualDictionaries = names
-        coroutineScope.launch {
-            context.dataStore.edit {
-                it[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY] =
-                    MonolingualCardResolver.serializeDictionaryChain(names)
-            }
-        }
-    }
 
     // Load current deck name, theme mode and daily goal
     LaunchedEffect(Unit) {
@@ -172,70 +155,9 @@ fun SettingsScreen(
         currentDeckName = prefs[PreferenceKeys.ANKI_DECK_NAME] ?: ""
         currentThemeMode = prefs[PreferenceKeys.THEME_MODE] ?: "system"
         dailyGoalCount = (prefs[PreferenceKeys.DAILY_GOAL_COUNT] ?: 0).toFloat()
-        cardMeaningLanguage = CardMeaningLanguage.fromStorage(prefs[PreferenceKeys.CARD_MEANING_LANGUAGE])
-        displaySource = com.yomitanmobile.domain.model.DefinitionSource.fromStorage(
-            prefs[PreferenceKeys.DISPLAY_DEFINITION_SOURCE]
-        )
-        monolingualDictionaries = MonolingualCardResolver.parseDictionaryChain(
-            prefs[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY]
-        )
         // Language is stored in SharedPreferences (needed for synchronous read at startup)
         val langPrefs = context.getSharedPreferences(MainActivity.LANG_PREFS_NAME, android.content.Context.MODE_PRIVATE)
         currentLanguage = langPrefs.getString(MainActivity.LANG_PREFS_KEY, "system") ?: "system"
-    }
-
-    // Adds an installed dictionary to the end of the JP-JP list, or takes it
-    // off. Listing the
-    // installed dictionaries (instead of hardcoding a name) is what makes the
-    // engine work with any monolingual zip the user imported themselves — the
-    // commercial 国語辞典 can't be shipped as downloads.
-    if (showMonolingualPicker) {
-        val installed by viewModel.dictionaries.collectAsState()
-        AlertDialog(
-            onDismissRequest = { showMonolingualPicker = false },
-            title = { Text(tr("Słownik JP-JP", "JP-JP dictionary", "JP-JP辞書")) },
-            text = {
-                if (installed.isEmpty()) {
-                    Text(
-                        tr(
-                            "Brak zainstalowanych słowników.",
-                            "No dictionaries installed.", "辞書がインストールされていません。")
-                    )
-                } else {
-                    LazyColumn {
-                        items(installed, key = { it.id }) { info ->
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        saveMonolingualDictionaries(
-                                            if (info.name in monolingualDictionaries) {
-                                                monolingualDictionaries - info.name
-                                            } else {
-                                                monolingualDictionaries + info.name
-                                            }
-                                        )
-                                    }
-                                    .padding(vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(info.name, modifier = Modifier.weight(1f))
-                                val position = monolingualDictionaries.indexOf(info.name)
-                                if (position >= 0) {
-                                    Text("${position + 1}", color = MaterialTheme.colorScheme.primary)
-                                }
-                            }
-                            Divider()
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showMonolingualPicker = false }) {
-                    Text(tr("Zamknij", "Close", "閉じる"))
-                }
-            }
-        )
     }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
@@ -341,18 +263,6 @@ fun SettingsScreen(
                 }
                 is SettingsEvent.SettingsImportError ->
                     Toast.makeText(context, tr("Błąd importu ustawień: ${event.message}", "Settings import error: ${event.message}", "設定のインポートエラー: ${event.message}"), Toast.LENGTH_LONG).show()
-                is SettingsEvent.ReclassifyDone -> {
-                    val msg = tr(
-                        "Przeliczono ${event.updated}, zachowano ręcznych ${event.skippedManual}, pominięto ${event.skippedMissing}",
-                        "Updated ${event.updated}, kept ${event.skippedManual} manual, skipped ${event.skippedMissing}", "更新 ${event.updated}件、手動の保持 ${event.skippedManual}件、スキップ ${event.skippedMissing}件")
-                    Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
-                }
-                is SettingsEvent.ReclassifyError ->
-                    Toast.makeText(
-                        context,
-                        tr("Błąd: ${event.message}", "Error: ${event.message}", "エラー: ${event.message}"),
-                        Toast.LENGTH_LONG
-                    ).show()
                 is SettingsEvent.AudioArchiveIndexed ->
                     Toast.makeText(
                         context,
@@ -899,6 +809,12 @@ fun SettingsScreen(
                 )
             }
 
+            if (viewModel.studyLanguage.hasJapaneseFeatures) {
+                item {
+                    SettingsBlock { DictionaryChoices(installed) }
+                }
+            }
+
             if (isImporting) {
                 item {
                     Card(
@@ -1387,205 +1303,9 @@ fun SettingsScreen(
 
             // Card engine: which language the Meaning field is written in.
             //
-            // Japanese only. Outside it the Meaning field already follows a
-            // fixed rule — the bilingual dictionary if it has the word, its
-            // monolingual companion if not — so the JP-EN / JP-JP choice has
-            // nothing to switch and setting it would appear to do something.
-            if (viewModel.studyLanguage.hasJapaneseFeatures) {
-            item {
-                SettingsBlock {
-                    Column {
-                        Text(
-                            tr("Silnik fiszek", "Card engine", "カードの作り方"),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            tr(
-                                "Język pola „Znaczenie”. W trybie JP-JP definicja pochodzi z pierwszego " +
-                                    "słownika japońsko-japońskiego z listy, który ma dane słowo, a zdania " +
-                                    "z Jitendex zostają bez angielskiego tłumaczenia. Gdy słowa nie ma w " +
-                                    "żadnym, zostaje definicja angielska. Karty z definicją JP-JP dostają " +
-                                    "w Anki tag J-J.",
-                                "Language of the Meaning field. In JP-JP mode the definition comes from the " +
-                                    "first Japanese-Japanese dictionary on the list that has the word, and " +
-                                    "Jitendex sentences keep their Japanese only, without the English " +
-                                    "translation. Words none of them has keep their English definition. " +
-                                    "Cards with a JP-JP definition get the J-J tag in Anki.", "「意味」フィールドの言語。JP-JPモードでは、その単語がある国語辞典のうち、リストの最初のものから定義を取り、Jitendexの例文は英訳なしの日本語だけになります。どの辞書にもない単語は英語の定義のままです。JP-JPの定義を持つカードにはAnkiでJ-Jタグが付きます。"
-                            ),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = cardMeaningLanguage == CardMeaningLanguage.ENGLISH,
-                                onClick = {
-                                    cardMeaningLanguage = CardMeaningLanguage.ENGLISH
-                                    coroutineScope.launch {
-                                        context.dataStore.edit {
-                                            it[PreferenceKeys.CARD_MEANING_LANGUAGE] =
-                                                CardMeaningLanguage.ENGLISH.storageValue
-                                        }
-                                    }
-                                },
-                                label = { Text("JP → EN") }
-                            )
-                            FilterChip(
-                                selected = cardMeaningLanguage == CardMeaningLanguage.JAPANESE,
-                                onClick = {
-                                    cardMeaningLanguage = CardMeaningLanguage.JAPANESE
-                                    coroutineScope.launch {
-                                        context.dataStore.edit {
-                                            it[PreferenceKeys.CARD_MEANING_LANGUAGE] =
-                                                CardMeaningLanguage.JAPANESE.storageValue
-                                        }
-                                    }
-                                },
-                                label = { Text("JP → JP") }
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            tr("Definicje w aplikacji", "Definitions in the app", "アプリ内の定義"),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            tr(
-                                "Skąd pochodzą definicje w wynikach wyszukiwania i na ekranie słowa — " +
-                                    "niezależnie od tego, czym są pisane fiszki. Jednojęzyczne to słowniki " +
-                                    "z listy poniżej; słowa, którego nie mają, zostaje po angielsku.",
-                                "Where search results and the word screen take their definitions from — " +
-                                    "independently of what the cards are written with. Monolingual means the " +
-                                    "dictionaries on the list below; a word they lack stays in English.",
-                                "検索結果と単語画面の定義をどの辞書から表示するか。カードの作り方とは別に選べます。単一言語は下のリストの辞書で、そこにない単語は英語のままです。"
-                            ),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            for (option in com.yomitanmobile.domain.model.DefinitionSource.entries) {
-                                FilterChip(
-                                    selected = displaySource == option,
-                                    onClick = {
-                                        displaySource = option
-                                        coroutineScope.launch {
-                                            context.dataStore.edit {
-                                                it[PreferenceKeys.DISPLAY_DEFINITION_SOURCE] = option.storageValue
-                                            }
-                                        }
-                                    },
-                                    label = {
-                                        Text(
-                                            if (option == com.yomitanmobile.domain.model.DefinitionSource.BILINGUAL)
-                                                tr("Dwujęzyczne (EN)", "Bilingual (EN)", "二言語（英語）")
-                                            else tr("Jednojęzyczne (JP)", "Monolingual (JP)", "単一言語（国語辞典）")
-                                        )
-                                    }
-                                )
-                            }
-                        }
-                        if (cardMeaningLanguage == CardMeaningLanguage.JAPANESE ||
-                            displaySource == com.yomitanmobile.domain.model.DefinitionSource.MONOLINGUAL
-                        ) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(
-                                tr(
-                                    "Słowniki japońsko-japońskie, w kolejności",
-                                    "Japanese-Japanese dictionaries, in order", "国語辞典（順番どおりに使用）"),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            monolingualDictionaries.forEachIndexed { index, name ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "${index + 1}. $name",
-                                        fontSize = 14.sp,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = {
-                                            saveMonolingualDictionaries(
-                                                monolingualDictionaries.toMutableList().apply {
-                                                    add(index - 1, removeAt(index))
-                                                }
-                                            )
-                                        },
-                                        enabled = index > 0
-                                    ) {
-                                        Icon(
-                                            Icons.Default.KeyboardArrowUp,
-                                            contentDescription = tr("Wyżej", "Move up", "上へ")
-                                        )
-                                    }
-                                    IconButton(
-                                        onClick = { saveMonolingualDictionaries(monolingualDictionaries - name) }
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Close,
-                                            contentDescription = tr("Usuń z listy", "Remove from the list", "リストから外す")
-                                        )
-                                    }
-                                }
-                            }
-                            if (monolingualDictionaries.isNotEmpty()) {
-                                Text(
-                                    tr(
-                                        "${monolingualDictionaries.size + 1}. angielski (Jitendex)",
-                                        "${monolingualDictionaries.size + 1}. English (Jitendex)", "${monolingualDictionaries.size + 1}. 英語（Jitendex）"),
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                            }
-                            OutlinedButton(
-                                onClick = { showMonolingualPicker = true },
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(tr("Dodaj lub usuń słownik…", "Add or remove a dictionary…", "辞書を追加・削除…"))
-                            }
-                            if (monolingualDictionaries.isEmpty()) {
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    tr(
-                                        "Bez wybranego słownika tryb JP-JP nic nie zmienia. Zainstaluj np. " +
-                                            "„日本語 Wiktionary” z ekranu pobierania albo zaimportuj własny " +
-                                            "słownik (三省堂, 明鏡…) z pliku.",
-                                        "With no dictionary chosen JP-JP mode changes nothing. Install e.g. " +
-                                            "“日本語 Wiktionary” from the download screen, or import your own " +
-                                            "dictionary (三省堂, 明鏡…) from a file.", "辞書を選ばないとJP-JPモードは何も変えません。ダウンロード画面から「日本語 Wiktionary」などをインストールするか、自分の辞書（三省堂、明鏡…）をファイルからインポートしてください。"
-                                    ),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.error
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            }
-
             // The JLPT generator, the text scanner and the collection scan
             // used to be three rows here. They are the work, not settings, and
             // now live in the Tools tab of the bottom bar.
-
-            // ═══════════════════════════════════════
-            // SECTION: Statystyki i cele (Stats & goals)
-            // ═══════════════════════════════════════
-            item {
-                SectionHeader(
-                    icon = Icons.Default.BarChart,
-                    title = tr("Statystyki i cele", "Stats & goals", "統計と目標")
-                )
-            }
 
             // Daily goal setting
             item {
@@ -1646,28 +1366,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
-
-            // Reclassify pass. Walks every ExportedWord row and re-runs
-            // WordCategoryClassifier with the current rules. Manual user
-            // overrides are preserved; rows whose source dictionary is
-            // gone are silently skipped. Run lock = isReclassifying.
-            item {
-                val isReclassifying by viewModel.isReclassifying.collectAsState()
-                SettingsClickableItem(
-                    icon = Icons.Default.List,
-                    title = tr("Przelicz kategorie", "Recompute categories", "カテゴリーを再計算"),
-                    subtitle = if (isReclassifying) {
-                        tr("Przeliczanie…", "Recomputing…", "再計算中…")
-                    } else {
-                        tr(
-                            "Przepisz kategorie wyeksportowanych słów po zmianie reguł",
-                            "Rewrite categories of exported words after rule changes", "ルールの変更後、エクスポートした単語のカテゴリーを書き直します")
-                    },
-                    onClick = {
-                        if (!isReclassifying) viewModel.reclassifyCategories()
-                    }
-                )
             }
 
             // ═══════════════════════════════════════
@@ -1844,3 +1542,96 @@ private fun SettingsClickableItem(
     subtitle: String,
     onClick: () -> Unit
 ) = SettingsRow(icon = icon, title = title, subtitle = subtitle, onClick = onClick)
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun DictionaryChoices(installed: List<com.yomitanmobile.data.local.entity.DictionaryInfo>) {
+    val context = LocalContext.current
+    val tr = rememberTr()
+    val scope = rememberCoroutineScope()
+    val preferences by context.dataStore.data.collectAsState(initial = null)
+    val prefs = preferences ?: return
+    val available = installed.map { it.name }
+    val english = available.filter { MonolingualCardResolver.isEnglishGloss(it) }
+    val legacy = prefs[PreferenceKeys.CARD_MONOLINGUAL_DICTIONARY]
+        ?.let(MonolingualCardResolver::parseDictionaryChain)
+        ?: MonolingualCardResolver.defaultDictionaries(installed)
+    val defaultCards = if (CardMeaningLanguage.fromStorage(prefs[PreferenceKeys.CARD_MEANING_LANGUAGE]) ==
+        CardMeaningLanguage.JAPANESE) legacy + english else english
+    val defaultDisplay = if (prefs[PreferenceKeys.DISPLAY_DEFINITION_SOURCE] == "monolingual") legacy else english
+    fun selected(raw: String?, defaults: List<String>) =
+        (raw?.let(MonolingualCardResolver::parseDictionaryChain) ?: defaults.distinct()
+            .filter { it in available }.ifEmpty { available.take(1) }).filter { it in available }
+    val display = selected(prefs[PreferenceKeys.DISPLAY_DICTIONARIES], defaultDisplay)
+    val cards = selected(prefs[PreferenceKeys.CARD_DICTIONARIES], defaultCards)
+    val screenLabel = tr("Ekran", "Display", "表示")
+    val cardLabel = tr("Fiszki", "Cards", "カード")
+    var editing by remember { mutableStateOf(false) }
+    Text(tr("Słowniki definicji", "Definition dictionaries", "定義に使う辞書"), fontWeight = FontWeight.SemiBold)
+    if (available.isEmpty()) {
+        Text(tr("Brak słowników z hasłami", "No term dictionaries", "単語辞書がありません"))
+        return
+    }
+    for ((label, names) in listOf(screenLabel to display, cardLabel to cards)) {
+        Text("$label · ${names.joinToString(", ").ifEmpty { "—" }}",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+    OutlinedButton(onClick = { editing = true }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Text(tr("Wybierz słowniki", "Choose dictionaries", "辞書を選択"))
+    }
+    if (!editing) return
+    var screenDraft by remember(available) { mutableStateOf(display) }
+    var cardDraft by remember(available) { mutableStateOf(cards) }
+    var forCards by remember { mutableStateOf(false) }
+    val draft = if (forCards) cardDraft else screenDraft
+    AlertDialog(
+        onDismissRequest = { editing = false },
+        title = { Text(tr("Wybierz słowniki", "Choose dictionaries", "辞書を選択")) },
+        text = {
+            Column {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(!forCards, { forCards = false }, { Text("$screenLabel · ${screenDraft.size}") })
+                    FilterChip(forCards, { forCards = true }, { Text("$cardLabel · ${cardDraft.size}") })
+                }
+                Text(
+                    if (forCards) tr("Fiszka użyje pierwszej znalezionej definicji. Bez dopasowania pominie słowo. Zaznacz ponownie, by przesunąć słownik na koniec.",
+                        "The first match supplies the meaning. Unmatched words are skipped. Reselect to move a dictionary to the end.",
+                        "最初に見つかった定義を使います。該当しない単語はスキップします。選び直すと最後に移動します。")
+                    else tr("Wyniki i szczegóły pokażą definicje tylko z zaznaczonych słowników.",
+                        "Search and word details show definitions only from selected dictionaries.",
+                        "検索結果と単語画面には選択した辞書の定義だけを表示します。"),
+                    style = MaterialTheme.typography.bodySmall
+                )
+                LazyColumn {
+                    items(available, key = { it }) { name ->
+                        val index = draft.indexOf(name)
+                        Row(
+                            Modifier.fillMaxWidth().clickable {
+                                val next = if (index < 0) draft + name else draft - name
+                                if (forCards) cardDraft = next else screenDraft = next
+                            }.padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Checkbox(checked = index >= 0, onCheckedChange = null)
+                            Text(name, Modifier.weight(1f).padding(horizontal = 8.dp))
+                            if (index >= 0) Text("${index + 1}", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = screenDraft.isNotEmpty() && cardDraft.isNotEmpty(), onClick = {
+                scope.launch {
+                    context.dataStore.edit {
+                        it[PreferenceKeys.DISPLAY_DICTIONARIES] = MonolingualCardResolver.serializeDictionaryChain(screenDraft)
+                        it[PreferenceKeys.CARD_DICTIONARIES] = MonolingualCardResolver.serializeDictionaryChain(cardDraft)
+                    }
+                    editing = false
+                }
+            }) { Text(tr("Zapisz", "Save", "保存")) }
+        },
+        dismissButton = { TextButton(onClick = { editing = false }) { Text(tr("Anuluj", "Cancel", "キャンセル")) } }
+    )
+}

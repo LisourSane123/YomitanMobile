@@ -3,13 +3,10 @@ package com.yomitanmobile.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.yomitanmobile.data.backup.BackupManager
-import com.yomitanmobile.data.local.dao.ExportedWordDao
 import com.yomitanmobile.data.local.entity.DictionaryInfo
 import com.yomitanmobile.domain.model.ImportProgress
 import com.yomitanmobile.domain.model.ImportResult
-import com.yomitanmobile.domain.usecase.GetDictionariesUseCase
 import com.yomitanmobile.domain.usecase.ImportDictionaryUseCase
-import com.yomitanmobile.util.WordCategoryClassifier
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -19,7 +16,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.io.File
@@ -36,37 +32,18 @@ sealed class SettingsEvent {
     data class SettingsImportError(val message: String) : SettingsEvent()
     data class ImportSuccess(val result: ImportResult) : SettingsEvent()
     data class ImportError(val message: String) : SettingsEvent()
-    /**
-     * Result of "Recompute categories" — surfaced as a snackbar with
-     * per-bucket counts (updated / preserved-by-manual-override / skipped
-     * because source dictionary is gone).
-     */
-    data class ReclassifyDone(
-        val updated: Int,
-        val skippedManual: Int,
-        val skippedMissing: Int
-    ) : SettingsEvent()
-    data class ReclassifyError(val message: String) : SettingsEvent()
     /** The pronunciation archive was walked: [files] distinct recordings. */
     data class AudioArchiveIndexed(val files: Int) : SettingsEvent()
     /** The picked folder held no readable audio; the old index was kept. */
     object AudioArchiveEmpty : SettingsEvent()
 }
 
-data class MinedCategoryStat(
-    val code: String,
-    val label: String,
-    val count: Int
-)
-
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val importDictionaryUseCase: ImportDictionaryUseCase,
     private val backupManager: BackupManager,
-    private val reclassifyCategoriesUseCase: com.yomitanmobile.domain.usecase.ReclassifyCategoriesUseCase,
     private val ankiCardCreator: com.yomitanmobile.data.anki.AnkiCardCreator,
-    getDictionariesUseCase: GetDictionariesUseCase,
-    exportedWordDao: ExportedWordDao,
+    dictionaryInfoDao: com.yomitanmobile.data.local.dao.DictionaryInfoDao,
     private val languageSettings: com.yomitanmobile.data.settings.LanguageSettings,
     private val audioArchive: com.yomitanmobile.data.audio.AudioArchive,
     private val voicevox: com.yomitanmobile.data.audio.voicevox.VoicevoxVoice,
@@ -209,28 +186,7 @@ class SettingsViewModel @Inject constructor(
      */
     suspend fun getAvailableDecks(): List<String> = ankiCardCreator.getAvailableDecks()
 
-    val dictionaries: StateFlow<List<DictionaryInfo>> = getDictionariesUseCase.invoke()
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
-
-    // Multi-label rollup (fix E): one ExportedWord row can count toward
-    // several categories. The classifier helper handles the manual-override
-    // → CSV → legacy fallback chain so this view doesn't need to know the
-    // schema details.
-    val minedCategoryStats: StateFlow<List<MinedCategoryStat>> = exportedWordDao.getCategoryRowsAll()
-        .map { rows ->
-            val countsByCode = WordCategoryClassifier.tallyCategories(
-                rows.map { Triple(it.manualCategory, it.exportCategories, it.exportCategory) }
-            )
-
-            WordCategoryClassifier.mostImportantCategories().map { (code, label) ->
-                MinedCategoryStat(
-                    code = code,
-                    label = label,
-                    count = countsByCode[code] ?: 0
-                )
-            }
-        }
-        .catch { emit(emptyList()) }
+    val dictionaries: StateFlow<List<DictionaryInfo>> = dictionaryInfoDao.definitionDictionaries()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     private val _isImporting = MutableStateFlow(false)
@@ -290,37 +246,6 @@ class SettingsViewModel @Inject constructor(
 
     private val _isRestoring = MutableStateFlow(false)
     val isRestoring: StateFlow<Boolean> = _isRestoring.asStateFlow()
-
-    private val _isReclassifying = MutableStateFlow(false)
-    val isReclassifying: StateFlow<Boolean> = _isReclassifying.asStateFlow()
-
-    /**
-     * Re-runs WordCategoryClassifier on every exported word, rewriting
-     * the multi-label `export_categories` column. Manual overrides
-     * survive untouched. Surface result via SettingsEvent so the UI
-     * can show a snackbar with the counts.
-     */
-    fun reclassifyCategories() {
-        viewModelScope.launch {
-            _isReclassifying.value = true
-            try {
-                val result = reclassifyCategoriesUseCase()
-                _events.emit(
-                    SettingsEvent.ReclassifyDone(
-                        updated = result.updated,
-                        skippedManual = result.skippedManual,
-                        skippedMissing = result.skippedMissing
-                    )
-                )
-            } catch (e: Exception) {
-                _events.emit(
-                    SettingsEvent.ReclassifyError(e.message ?: "Unknown error")
-                )
-            } finally {
-                _isReclassifying.value = false
-            }
-        }
-    }
 
     init {
         refreshBackupList()

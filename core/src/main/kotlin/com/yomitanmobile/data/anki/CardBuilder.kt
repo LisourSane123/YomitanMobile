@@ -143,8 +143,9 @@ class CardBuilder(
         // Sanitize the AI summary: it comes from a third-party LLM and may
         // include HTML or scripts. We escape it to text-only and rely on
         // CSS `white-space: pre-wrap` for line breaks.
-        val summaryHtml = if (aiSummaryText.isNotBlank()) {
-            InputSanitizer.escapeHtml(aiSummaryText.trim())
+        val summaryText = aiSummaryText.ifBlank { entry.dictionarySummary }
+        val summaryHtml = if (summaryText.isNotBlank()) {
+            InputSanitizer.escapeHtml(summaryText.trim())
         } else ""
 
         return AnkiCard(

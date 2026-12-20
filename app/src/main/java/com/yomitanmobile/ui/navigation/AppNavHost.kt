@@ -18,7 +18,6 @@ import com.yomitanmobile.ui.settings.BackupScreen
 import com.yomitanmobile.ui.settings.FrequencyDisplayScreen
 import com.yomitanmobile.ui.settings.SettingsScreen
 import com.yomitanmobile.ui.setup.SetupScreen
-import com.yomitanmobile.ui.statistics.StatisticsScreen
 import com.yomitanmobile.ui.tools.ToolsScreen
 
 @Composable
@@ -90,7 +89,6 @@ fun AppNavHost(
                 focusSearch = focusSearch,
                 initialQuery = sharedSearchQuery,
                 initialQueryNonce = sharedSearchNonce,
-                onNavigateToStatistics = { navController.navigate(Screen.Statistics.route) }
             )
         }
 
@@ -113,9 +111,6 @@ fun AppNavHost(
                 onNavigateBack = { navController.popBackStack() },
                 onNavigateToDownload = {
                     navController.navigate(Screen.DictionaryDownload.route)
-                },
-                onNavigateToStatistics = {
-                    navController.navigate(Screen.Statistics.route)
                 },
                 onNavigateToBackup = {
                     navController.navigate(Screen.Backup.route)
@@ -198,20 +193,8 @@ fun AppNavHost(
             )
         }
 
-        composable(Screen.Statistics.route) {
-            StatisticsScreen(
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
         composable(Screen.Dictionaries.route) {
             DictionariesScreen(
-                onNavigateBack = { navController.popBackStack() }
-            )
-        }
-
-        composable(Screen.Categories.route) {
-            com.yomitanmobile.ui.statistics.CategoriesScreen(
                 onNavigateBack = { navController.popBackStack() }
             )
         }

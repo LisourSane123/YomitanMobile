@@ -36,7 +36,8 @@ data class WordEntry(
     // The Japanese-Japanese dictionary the definitions were swapped in from
     // by MonolingualCardResolver; "" when they are the search dictionaries'
     // own. It is what puts the J-J tag on the note.
-    val meaningSource: String = ""
+    val meaningSource: String = "",
+    val dictionarySummary: String = ""
 ) {
     fun definitionText(): String = definitions.joinToString("; ")
 

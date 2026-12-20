@@ -1,5 +1,6 @@
 package com.yomitanmobile.ui.kanji
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Card
@@ -248,29 +248,29 @@ fun KanjiBrowseScreen(
                     Spacer(Modifier.height(12.dp))
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 56.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(1.dp),
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
                     ) {
                         items(kanji, key = { it.kanji }) { row ->
                             val isKnown = row.kanji in known
                             Box(
                                 modifier = Modifier
                                     .aspectRatio(1f)
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .border(0.5.dp, MaterialTheme.colorScheme.outlineVariant)
                                     .background(
                                         if (isKnown) MaterialTheme.colorScheme.primaryContainer
-                                        else MaterialTheme.colorScheme.surfaceVariant
+                                        else MaterialTheme.colorScheme.background
                                     )
                                     .clickable { onKanjiClick(row.kanji) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     row.kanji,
-                                    fontSize = 26.sp,
+                                    fontSize = 30.sp,
                                     color = if (isKnown) {
                                         MaterialTheme.colorScheme.onPrimaryContainer
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.colorScheme.onSurface
                                     }
                                 )
                             }

@@ -1,12 +1,13 @@
 package com.yomitanmobile.ui.navigation
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -20,14 +21,6 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.yomitanmobile.ui.common.tr
 import com.yomitanmobile.ui.download.DownloadQueueStrip
 
-/**
- * The four places worth one tap.
- *
- * Everything the app does besides searching used to live inside the settings
- * screen: the JLPT generator, the text scanner and the collection scan were
- * rows between "AI engine" and "daily goal", four scrolls deep. They are not
- * settings, they are the work.
- */
 enum class BottomDestination(
     val screen: Screen,
     val icon: ImageVector,
@@ -35,10 +28,9 @@ enum class BottomDestination(
     val en: String,
     val ja: String
 ) {
-    SEARCH(Screen.Search, Icons.Default.Search, "Szukaj", "Search", "検索"),
-    TOOLS(Screen.Tools, Icons.Default.Build, "Narzędzia", "Tools", "ツール"),
-    STATISTICS(Screen.Statistics, Icons.Default.BarChart, "Statystyki", "Stats", "統計"),
-    SETTINGS(Screen.Settings, Icons.Default.Settings, "Ustawienia", "Settings", "設定")
+    SEARCH(Screen.Search, Icons.Outlined.Search, "Szukaj", "Search", "検索"),
+    TOOLS(Screen.Tools, Icons.Outlined.GridView, "Narzędzia", "Tools", "ツール"),
+    SETTINGS(Screen.Settings, Icons.Outlined.Settings, "Ustawienia", "Settings", "設定")
 }
 
 /** Routes that show the bar. Anything deeper is a detail view and hides it. */
@@ -53,7 +45,7 @@ fun AppBottomBar(navController: NavHostController, modifier: Modifier = Modifier
         // Whatever is installing right now, visible from every tab — the point
         // of a background queue is that you can walk away from it.
         DownloadQueueStrip()
-        NavigationBar {
+        NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
             for (destination in BottomDestination.entries) {
                 val label = tr(destination.pl, destination.en, destination.ja)
                 NavigationBarItem(

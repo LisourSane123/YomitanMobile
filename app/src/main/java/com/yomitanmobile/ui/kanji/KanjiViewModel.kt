@@ -306,6 +306,7 @@ class KanjiViewModel @Inject constructor(
 /** The one-character screen: its row, the words it is written in, its state. */
 @HiltViewModel
 class KanjiDetailViewModel @Inject constructor(
+    private val display: com.yomitanmobile.data.settings.DefinitionDisplaySettings,
     private val repository: DictionaryRepository,
     private val ankiCollectionStore: AnkiCollectionStore,
     savedStateHandle: androidx.lifecycle.SavedStateHandle
@@ -332,7 +333,7 @@ class KanjiDetailViewModel @Inject constructor(
             _entry.value = repository.getKanji(character)
             // Words first, collection second: the list is what the screen is
             // for, and the scan can be slow or absent.
-            _words.value = repository.wordsContainingKanji(character)
+            _words.value = display.selectList(repository.wordsContainingKanji(character))
             _loading.value = false
             _known.value = runCatching {
                 character in ankiCollectionStore.knownKanji()

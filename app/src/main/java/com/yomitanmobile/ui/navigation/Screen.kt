@@ -10,8 +10,6 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
     data object ConvertDeck : Screen("convert_deck")
     data object DictionaryDownload : Screen("dictionary_download")
-    data object Statistics : Screen("statistics")
-    data object Categories : Screen("categories")
     data object CardStyle : Screen("card_style")
     data object FrequencyDisplay : Screen("frequency_display")
     data object Favorites : Screen("favorites")

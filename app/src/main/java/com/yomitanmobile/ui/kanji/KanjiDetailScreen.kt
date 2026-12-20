@@ -13,9 +13,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -76,10 +73,20 @@ fun KanjiDetailScreen(
         ) {
             item {
                 Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(viewModel.kanji, fontSize = 64.sp)
-                    Spacer(Modifier.padding(horizontal = 8.dp))
-                    Column {
+                Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(viewModel.kanji, fontSize = 96.sp, lineHeight = 116.sp)
+                    if (info != null && info.meanings.isNotEmpty()) {
+                        Text(info.meanings.joinToString(", "), fontSize = 18.sp)
+                    }
+                    entry?.let { row ->
+                        val metadata = listOfNotNull(
+                            if (row.strokes > 0) tr("${row.strokes} kresek", "${row.strokes} strokes", "${row.strokes}画") else null,
+                            if (row.grade > 0) KanjiViewModel.gradeLabel(row.grade) else null,
+                            if (row.jlpt > 0) "N${row.jlpt}" else null
+                        )
+                        if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                         if (info != null && info.onyomi.isNotBlank()) {
                             Text(tr("On: ${info.onyomi}", "On: ${info.onyomi}", "音: ${info.onyomi}"), fontSize = 14.sp)
                         }
@@ -94,41 +101,6 @@ fun KanjiDetailScreen(
                             )
                         }
                     }
-                }
-            }
-
-            entry?.let { row ->
-                item {
-                    Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (row.strokes > 0) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(tr("${row.strokes} kresek", "${row.strokes} strokes", "${row.strokes}画")) }
-                            )
-                        }
-                        if (row.grade > 0) {
-                            AssistChip(
-                                onClick = {},
-                                label = { Text(KanjiViewModel.gradeLabel(row.grade)) }
-                            )
-                        }
-                        if (row.jlpt > 0) {
-                            AssistChip(onClick = {}, label = { Text("N${row.jlpt}") })
-                        }
-                    }
-                }
-            }
-
-            if (info != null && info.meanings.isNotEmpty()) {
-                item {
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        tr("Znaczenie", "Meaning", "意味"),
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(info.meanings.joinToString(", "), fontSize = 14.sp)
                 }
             }
 
@@ -152,35 +124,26 @@ fun KanjiDetailScreen(
             }
 
             items(words, key = { it.id }) { word ->
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 8.dp)
-                        .clickable { onWordClick(word.id) },
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                    )
-                ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(word.expression, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                            if (word.reading.isNotBlank() && word.reading != word.expression) {
-                                Spacer(Modifier.padding(horizontal = 4.dp))
-                                Text(
-                                    word.reading,
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        val gloss = word.definitions.firstOrNull().orEmpty()
-                        if (gloss.isNotBlank()) {
+                androidx.compose.material3.Divider(color = MaterialTheme.colorScheme.outlineVariant)
+                Column(Modifier.fillMaxWidth().clickable { onWordClick(word.id) }.padding(vertical = 12.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(word.expression, fontSize = 26.sp, lineHeight = 34.sp, fontWeight = FontWeight.Medium)
+                        if (word.reading.isNotBlank() && word.reading != word.expression) {
+                            Spacer(Modifier.padding(horizontal = 4.dp))
                             Text(
-                                gloss,
-                                fontSize = 13.sp,
+                                word.reading,
+                                fontSize = 16.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                    }
+                    val gloss = word.definitions.firstOrNull().orEmpty()
+                    if (gloss.isNotBlank()) {
+                        Text(
+                            gloss,
+                            fontSize = 15.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
